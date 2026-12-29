@@ -1,9 +1,11 @@
 # 本地工作台接口
 
-在项目目录运行 `python3 -B web_server.py`，默认使用 novel.sqlite。联调用 `python3 -B web_server.py "$(mktemp -d)/test.sqlite"`。访问 http://127.0.0.1:8765/ ，静态资源放在 web/，使用独立 JS 和 CSS 文件。Ctrl+C 停止。
+在项目目录运行 `python3 -B web_server.py`，未显式传库路径时与 DSH/CLI 一样使用 `NOVEL_DB` 或 `~/.novel-engine/novel.sqlite`。联调用 `python3 -B web_server.py "$(mktemp -d)/test.sqlite"`；第二个可选参数为助手/Skill JSON 配置文件，也可用 `NOVEL_CONFIG` 指定。默认监听 `0.0.0.0:8765`（启动时打印 `http://0.0.0.0:8765/`、本机 `http://127.0.0.1:8765/` 及检测到的局域网地址如 `http://<LAN-IP>:8765/`），可通过环境变量 `NOVEL_HOST` / `NOVEL_PORT` 或命令行参数 `--host` / `--port` 覆盖（例如 `NOVEL_HOST=127.0.0.1` 仅监听本机回环）。静态资源放在 web/，使用独立 JS 和 CSS 文件。Ctrl+C 停止。
 
-同源 POST /api，发送 Content-Type: application/json 和 X-Novel-Client: workspace。浏览器自动发送与地址匹配的 Host、Origin。正文为 README 的 contract 1 请求，UTF-8，最多 2 MiB。仅允许 hello、list、create、open、propose、draft、approve、reject、search。HTTP 200 原样返回 Harness 结果，检查 status 和 code。请求边界错误返回 4xx JSON。
+同源 POST /api，发送 Content-Type: application/json 和 X-Novel-Client: workspace。服务端严格校验 Host 与 Origin：默认绑定 `0.0.0.0` 时，接受与监听端口匹配的回环地址（`127.0.0.1`、`localhost`、`[::1]`）及合法局域网 IP / 主机名 Host；显式绑定 `127.0.0.1`（如 `NOVEL_HOST=127.0.0.1`）时，仅接受回环 Host 并以 403 拒绝非回环 Host。畸形或伪造 Host（含空格、路径、用户信息 `@`、CRLF、非默认端口不匹配或缺失、重复 Host 头）均返回 403；跨源请求一律拒绝，POST /api 要求 `Origin` 严格匹配 `http://<Host>` 或 `https://<Host>` 且携带 `X-Novel-Client: workspace`，响应保持 CSP 与 `X-Content-Type-Options: nosniff` 头。正文为 README 的 contract 1 请求，UTF-8，最多 2 MiB。允许可信作者工作台使用的操作：hello、list、create、open、propose、draft、drafts、tasks、checkpoint、approve、reject、rewrite、rebase、rollback、search、review、compare、render、beats、export、import、audit、reference_import、research、wizard、impact、legacy_preview、legacy_import、legacy_extract、legacy_commit、usage、style_test、interview_context、interviews、interview、interview_adopt、short_plan、short_segment、short_review、short_export、short_derive、plugins、plugin_toggle、plugin_run。任务写操作（start、submit、pause、resume、cancel）不在 Web 入口开放；checkpoint/tasks 仅用于查看恢复状态，其 Harness 能力协商为 model=false、resume=false。HTTP 200 原样返回 Harness 结果，检查 status 和 code。请求边界错误返回 4xx JSON。
 
-仅适用于可信单用户机器，使用服务进程 UID。其他本机进程可以伪造请求头，禁止端口转发。前端必须将稿件作为纯文本展示，作者核对作品、基线与差异并明确确认后才能发送 approve，绑定 book、base、key 和 params 中的 draft、preview。服务端无法独立验证点击。拒绝同样绑定预览。已有待审稿不会自动生效，可用 draft 按 ID 查询。遇 STALE 重新读取并制稿。同一操作重试沿用原 key 与完整请求。
+仅适用于单用户可信网络环境，使用服务进程 UID，不提供多用户认证。同机进程或同一局域网中的不可信设备仍可能发起请求，切勿暴露到不可信网络或公网；不需要局域网访问时请设置 `NOVEL_HOST=127.0.0.1`。前端必须将稿件作为纯文本展示，作者核对作品、基线与差异并明确确认后才能发送 approve、reject、rewrite 或 rollback，绑定 book、base、key 和 params 中的 draft、preview（rollback 绑定目标 version）。服务端无法独立验证点击。已有待审稿不会自动生效，可用 drafts 发现后按 draft 查询完整差异，浏览器重启后也会重新加载；过期 pending 稿下一步为 rebase。任务可用 tasks 发现、checkpoint 查询恢复上下文。遇 STALE 重新读取并制稿。同一操作重试沿用原 key 与完整请求。
 
-运行 `python3 -B -m unittest -v`。接口测试使用临时目录和随机回环端口。
+请求与配置文件使用共享严格 JSON 解码器：重复字段、NaN/Infinity、非法 Unicode、错误 UTF-8 和 malformed JSON 均拒绝，避免不同入口产生不同解释。接口测试使用同一组原始 malformed 请求覆盖 JsonLines、DSH 桥与 Web。
+
+运行 `python3 -B -m unittest -v`。接口测试使用临时目录和随机端口。

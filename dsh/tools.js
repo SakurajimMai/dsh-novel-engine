@@ -1,694 +1,674 @@
-import { randomUUID } from 'node:crypto'
-import { BridgeError, CONTRACT_VERSION } from './bridge.js'
+import { MEMORY_TYPES, OUTLINE_TYPES, WORLD_TYPES, normalizeThreadStatus } from './core/domain.js'
 
-export const HARNESS_RESULT_OUTPUT_SCHEMA = Object.freeze({
+export const TOOL_NAMES = Object.freeze([
+  'novel_books',
+  'novel_chapters',
+  'novel_outline',
+  'novel_world',
+  'novel_memory',
+  'novel_review',
+  'novel_drafts',
+  'novel_workflow',
+  'novel_studio',
+])
+
+export const NOVEL_RESULT_OUTPUT_SCHEMA = Object.freeze({
   type: 'object',
   additionalProperties: true,
   properties: {
-    contract: { type: 'integer', const: CONTRACT_VERSION, required: true },
-    status: { type: 'string', required: true },
-    version: { oneOf: [{ type: 'integer' }, { type: 'null' }] },
-    warnings: { type: 'array' },
-    sources: { type: 'array' },
-    next: { type: 'array' },
+    ok: { type: 'boolean', required: true },
+    data: { type: 'json' },
+    code: { type: 'string' },
+    message: { type: 'string' },
+    details: { type: 'json' },
   },
 })
 
-const CHANGE_ITEM_SCHEMA = Object.freeze({
-  type: 'object',
-  additionalProperties: true,
-  properties: {
-    id: { type: 'string', required: true, description: 'Stable record ID.' },
-  },
-})
+const OUTLINE_TYPE_SET = new Set(OUTLINE_TYPES)
+const WORLD_TYPE_SET = new Set(WORLD_TYPES)
+const MEMORY_TYPE_SET = new Set(MEMORY_TYPES)
 
-class DefaultArgsError extends Error {
-  constructor(violations) {
-    super(`invalid arguments: ${violations.join('; ')}`)
-    this.name = 'ToolArgsError'
-    this.code = 'INVALID_ARGS'
-    this.violations = violations
-  }
-}
-
-function isNonEmpty(value) {
-  return typeof value === 'string' && value.trim().length > 0
-}
-
-function isNonNegativeInt(value) {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0
-}
-
-function assertNonEmptyString(value, field, violations) {
-  if (!isNonEmpty(value)) {
-    violations.push(`${field} must be a non-empty string`)
-  }
-}
-
-function assertOptionalNonEmptyString(value, field, violations) {
-  if (value !== undefined && !isNonEmpty(value)) {
-    violations.push(`${field} must be a non-empty string when provided`)
-  }
-}
-
-function assertNonNegativeInt(value, field, violations) {
-  if (!isNonNegativeInt(value)) {
-    violations.push(`${field} must be a non-negative integer`)
-  }
-}
-
-function assertOptionalNonNegativeInt(value, field, violations) {
-  if (value !== undefined && !isNonNegativeInt(value)) {
-    violations.push(`${field} must be a non-negative integer when provided`)
-  }
-}
-
-function assertChangesArray(changes, { required }, violations) {
-  if (changes === undefined) {
-    if (required) violations.push('changes must be a non-empty array')
-    return
-  }
-  if (!Array.isArray(changes)) {
-    violations.push('changes must be an array')
-    return
-  }
-  if (required && changes.length === 0) {
-    violations.push('changes must be a non-empty array')
-    return
-  }
-  for (let i = 0; i < changes.length; i += 1) {
-    const item = changes[i]
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-      violations.push(`changes[${i}] must be an object`)
-      continue
-    }
-    if (!isNonEmpty(item.id)) {
-      violations.push(`changes[${i}].id must be a non-empty string`)
-    }
-  }
-}
-
-function throwIfViolations(violations, ArgsError) {
-  if (violations.length > 0) {
-    throw new ArgsError(violations)
-  }
-}
-
-function resolveKey(key, idFactory) {
-  return key !== undefined ? key : idFactory()
-}
-
-function renderHarnessResult(_args, value) {
+function renderToolResult(_args, value) {
   return [{ type: 'text', text: JSON.stringify(value, null, 2) }]
 }
 
-function buildErrorMapper(wrapBridgeError) {
-  return async (fn) => {
-    try {
-      return await fn()
-    } catch (error) {
-      if (error instanceof BridgeError && typeof wrapBridgeError === 'function') {
-        throw wrapBridgeError(error)
+function getSessionId(exec) {
+  const id = exec?.agent?.id ?? exec?.agent?.session?.id
+  return typeof id === 'string' && id.trim() ? id.trim() : undefined
+}
+
+function getActor(exec) {
+  const sessionId = getSessionId(exec)
+  const requestId = typeof exec?.callId === 'string' && exec.callId.trim() ? exec.callId.trim() : undefined
+  return {
+    kind: 'agent',
+    confirm: false,
+    ...(sessionId ? { sessionId } : {}),
+    ...(requestId ? { requestId } : {}),
+  }
+}
+
+async function resolveBookId(service, params, exec) {
+  const explicit = params.args?.bookId ?? params.bookId
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return explicit.trim()
+  }
+  const sessionId = getSessionId(exec)
+  const focused = await service.resolveSessionBookId(sessionId)
+  return focused || null
+}
+
+function noBookFocusedError() {
+  return {
+    ok: false,
+    code: 'NO_BOOK_FOCUSED',
+    message: 'No bookId provided and no focused book is set for this session. Call novel_books({ action: "list" }) or novel_books({ action: "focus", args: { bookId } }) first.',
+  }
+}
+
+function invalidRecordTypeError(toolName, allowed, got) {
+  return {
+    ok: false,
+    code: 'INVALID',
+    message: `${toolName} only supports record types: ${allowed.join(', ')} (got ${JSON.stringify(got)})`,
+  }
+}
+
+function mergeArgs(params) {
+  return params.args && typeof params.args === 'object' && !Array.isArray(params.args)
+    ? { ...params.args }
+    : {}
+}
+
+export function createNovelToolSpecs(service) {
+  const novelBooks = {
+    name: 'novel_books',
+    description: 'Manage Novel-Engine books on the shelf: list, create, update, focus, export, import official book packages, inspect book-level snapshots, or list library backups.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: ['list', 'create', 'update', 'focus', 'export', 'import', 'snapshots', 'backup_list'],
+        required: true,
+        description: 'Operation: list | create | update | focus | export | import | snapshots | backup_list.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID (auto-resolved from session focus for update/export/snapshots if omitted).',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters: create({ title, genre?, summary?, focus? }), update({ bookId?, title?, genre?, summary? }), focus({ bookId }), export({ bookId? }), import({ package, checksum? }), snapshots({ bookId? }), backup_list({}).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => ['list', 'export', 'snapshots', 'backup_list'].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const args = mergeArgs(params)
+
+      if (params.action === 'list') {
+        const res = await service.dispatch(
+          { action: 'workbench.view', args: { bookId: null, ...(sessionId ? { sessionId } : {}) }, sessionId },
+          actor,
+        )
+        if (!res.ok) return res
+        return { ok: true, data: { books: res.data.books, focusedBookId: res.data.focusedBookId } }
       }
-      throw error
-    }
+      if (params.action === 'create') {
+        return service.dispatch(
+          { action: 'book.create', args: { ...args, ...(sessionId ? { sessionId } : {}) }, sessionId },
+          actor,
+        )
+      }
+      if (params.action === 'focus') {
+        const targetId = args.bookId !== undefined ? args.bookId : params.bookId
+        return service.dispatch(
+          { action: 'book.focus', args: { bookId: targetId, ...(sessionId ? { sessionId } : {}) }, sessionId },
+          actor,
+        )
+      }
+      if (params.action === 'import') {
+        return service.dispatch({ action: 'book.import', args, sessionId }, actor)
+      }
+      if (params.action === 'backup_list') {
+        return service.dispatch({ action: 'backup.list', args: {}, sessionId }, actor)
+      }
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      if (params.action === 'update') {
+        return service.dispatch({ action: 'book.update', args: { ...args, bookId }, sessionId }, actor)
+      }
+      if (params.action === 'export') {
+        return service.dispatch({ action: 'book.export', args: { bookId }, sessionId }, actor)
+      }
+      if (params.action === 'snapshots') {
+        return service.dispatch({ action: 'book.snapshots', args: { bookId }, sessionId }, actor)
+      }
+      return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+    },
   }
-}
 
-function pickDefined(entries) {
-  const out = {}
-  for (const [key, value] of Object.entries(entries)) {
-    if (value !== undefined) out[key] = value
+  const novelChapters = {
+    name: 'novel_chapters',
+    description: 'Read, write, reorder, delete, restore, inspect history, or roll back chapters directly (every edit automatically snapshots previous history). Omit bookId to use the focused book.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: ['list', 'get', 'save', 'reorder', 'delete', 'restore', 'history', 'rollback'],
+        required: true,
+        description: 'Operation: list | get | save | reorder | delete | restore | history | rollback.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book for this session.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters: get({ chapterId }), save({ chapterId?, title?, volume?, order?, text?, mode?, span?, summary?, notes?, expectedRevision?, force? }), reorder({ order }), delete/restore/history({ chapterId }), rollback({ chapterId, revId }).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => ['list', 'get', 'history'].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      const args = { ...mergeArgs(params), bookId }
+
+      if (params.action === 'list') {
+        const res = await service.dispatch({ action: 'workbench.view', args: { bookId }, sessionId }, actor)
+        if (!res.ok) return res
+        return {
+          ok: true,
+          data: {
+            bookId,
+            chapters: res.data.book.chapters,
+            deletedChapters: res.data.book.deletedChapters,
+            stats: res.data.book.stats,
+          },
+        }
+      }
+      const actionMap = {
+        get: 'chapter.get',
+        save: 'chapter.save',
+        reorder: 'chapter.reorder',
+        delete: 'chapter.delete',
+        restore: 'chapter.restore',
+        history: 'chapter.history',
+        rollback: 'chapter.rollback',
+      }
+      const mapped = actionMap[params.action]
+      if (!mapped) return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+      return service.dispatch({ action: mapped, args, sessionId }, actor)
+    },
   }
-  return out
-}
 
-export function createNovelToolSpecs(bridge, options = {}) {
-  const ArgsError = options.ArgsError ?? DefaultArgsError
-  const idFactory = options.idFactory ?? randomUUID
-  const run = buildErrorMapper(options.wrapBridgeError)
+  const novelOutline = {
+    name: 'novel_outline',
+    description: 'Manage volume outlines, chapter outlines, scenes, plans, pacing beats, and timeline events, or inspect the pacing beats board, 4-stage foreshadowing kanban board, and chronological timeline board. Omit bookId to use the focused book.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: ['list', 'save', 'delete', 'beats', 'foreshadow_board', 'timeline_board'],
+        required: true,
+        description: 'Operation: list | save | delete | beats | foreshadow_board | timeline_board.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book for this session.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters: list({ type?, volume? }), save({ id?, type: volume|outline|scene|plan|beat|timeline, title?, text?, volume?, order?, source?, setup?, goal?, actual?, refs?, fields? ({ era?, year?, dateLabel?, location?, participants?, dependsOn?, flashback? }), expectedRevision? }), delete({ id }), beats({ volume? }), foreshadow_board({}), timeline_board({}).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => ['list', 'beats', 'foreshadow_board', 'timeline_board'].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      const args = { ...mergeArgs(params), bookId }
 
-  const callBridge = (request, exec) => run(() => bridge.call(request, { signal: exec?.signal }))
+      if (params.action === 'list') {
+        if (args.type !== undefined && !OUTLINE_TYPE_SET.has(args.type)) {
+          return invalidRecordTypeError('novel_outline', OUTLINE_TYPES, args.type)
+        }
+        const res = await service.dispatch({ action: 'workbench.view', args: { bookId }, sessionId }, actor)
+        if (!res.ok) return res
+        const records = res.data.book.records.filter((r) => {
+          if (!OUTLINE_TYPE_SET.has(r.type)) return false
+          if (args.type && r.type !== args.type) return false
+          if (args.volume !== undefined && r.volume !== args.volume) return false
+          return true
+        })
+        return { ok: true, data: { bookId, records } }
+      }
+      if (params.action === 'save') {
+        const type = args.type ?? (args.id ? undefined : 'outline')
+        if (type !== undefined && !OUTLINE_TYPE_SET.has(type)) {
+          return invalidRecordTypeError('novel_outline', OUTLINE_TYPES, type)
+        }
+        return service.dispatch({ action: 'record.save', args: { ...args, ...(type ? { type } : {}) }, sessionId }, actor)
+      }
+      if (params.action === 'delete') {
+        return service.dispatch({ action: 'record.delete', args, sessionId }, actor)
+      }
+      if (params.action === 'beats') {
+        return service.dispatch({ action: 'beats.board', args, sessionId }, actor)
+      }
+      if (params.action === 'foreshadow_board') {
+        return service.dispatch({ action: 'foreshadow.board', args: { bookId }, sessionId }, actor)
+      }
+      if (params.action === 'timeline_board') {
+        return service.dispatch({ action: 'timeline.board', args: { bookId }, sessionId }, actor)
+      }
+      return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+    },
+  }
+
+  const novelWorld = {
+    name: 'novel_world',
+    description: 'Manage worldbuilding and character records (rule, place, faction, ability, history, culture, character, relation), inspect the character relationship graph, inspect the cross-record logic/relationship graph, and browse/rollback history. Omit bookId to use the focused book.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: ['list', 'save', 'delete', 'history', 'rollback', 'character_graph', 'logic_graph'],
+        required: true,
+        description: 'Operation: list | save | delete | history | rollback | character_graph | logic_graph.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book for this session.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters: list({ type? }), save({ id?, type: rule|place|faction|ability|history|culture|character|relation, title?, text?, refs?, fields? (character: { alias?, role?, age?, birthYear?, appearance?, personality?, backstory?, motivation?, growth?, tags? }; relation: { endpoint1?, endpoint2?, label?, category?, affinity? }; world: { era?, region?, scope?, ban?, contradictions? }), enabled?, expectedRevision? }), delete/history({ id }), rollback({ id, revId }), character_graph({}), logic_graph({}).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => ['list', 'history', 'character_graph', 'logic_graph'].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      const args = { ...mergeArgs(params), bookId }
+
+      if (params.action === 'list') {
+        if (args.type !== undefined && !WORLD_TYPE_SET.has(args.type)) {
+          return invalidRecordTypeError('novel_world', WORLD_TYPES, args.type)
+        }
+        const res = await service.dispatch({ action: 'workbench.view', args: { bookId }, sessionId }, actor)
+        if (!res.ok) return res
+        const records = res.data.book.records.filter((r) => (
+          WORLD_TYPE_SET.has(r.type) && (!args.type || r.type === args.type)
+        ))
+        return { ok: true, data: { bookId, records } }
+      }
+      if (params.action === 'save') {
+        if (args.type !== undefined && !WORLD_TYPE_SET.has(args.type)) {
+          return invalidRecordTypeError('novel_world', WORLD_TYPES, args.type)
+        }
+        return service.dispatch({ action: 'record.save', args, sessionId }, actor)
+      }
+      if (params.action === 'character_graph') {
+        return service.dispatch({ action: 'character.graph', args: { bookId }, sessionId }, actor)
+      }
+      if (params.action === 'logic_graph') {
+        return service.dispatch({ action: 'logic.graph', args: { bookId }, sessionId }, actor)
+      }
+      const actionMap = {
+        delete: 'record.delete',
+        history: 'record.history',
+        rollback: 'record.rollback',
+      }
+      const mapped = actionMap[params.action]
+      if (!mapped) return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+      return service.dispatch({ action: mapped, args, sessionId }, actor)
+    },
+  }
+
+  const novelMemory = {
+    name: 'novel_memory',
+    description: 'Manage creative memory (memory.md), project briefs/ideas, style rules, chapter summaries, story events/facts/states, 4-stage foreshadowing threads, and notes. Omit bookId to use the focused book.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: ['list', 'save', 'delete', 'get_md', 'save_md'],
+        required: true,
+        description: 'Operation: list | save | delete | get_md | save_md.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book for this session.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters: list({ type?, unresolvedOnly? }), save({ id?, type: brief|idea|style|summary|event|fact|state|thread|note, title?, text?, source?, quote?, refs?, fields? (thread: { status?: planted|developing|hinted|resolved, importance?, targetChapter?, revealChapter? }), enabled?, resolved?, expectedRevision? }), delete({ id }), get_md({}), save_md({ text, expectedRevision? }).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => params?.action === 'list' || params?.action === 'get_md',
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      const args = { ...mergeArgs(params), bookId }
+
+      if (params.action === 'list') {
+        if (args.type !== undefined && !MEMORY_TYPE_SET.has(args.type)) {
+          return invalidRecordTypeError('novel_memory', MEMORY_TYPES, args.type)
+        }
+        const res = await service.dispatch({ action: 'workbench.view', args: { bookId }, sessionId }, actor)
+        if (!res.ok) return res
+        const records = res.data.book.records.filter((r) => {
+          if (!MEMORY_TYPE_SET.has(r.type)) return false
+          if (args.type && r.type !== args.type) return false
+          if (args.unresolvedOnly && (r.type !== 'thread' || normalizeThreadStatus(r) === 'resolved')) return false
+          return true
+        })
+        return {
+          ok: true,
+          data: {
+            bookId,
+            records,
+            unresolvedThreads: res.data.book.stats.unresolvedThreads,
+          },
+        }
+      }
+      if (params.action === 'save') {
+        if (args.type !== undefined && !MEMORY_TYPE_SET.has(args.type)) {
+          return invalidRecordTypeError('novel_memory', MEMORY_TYPES, args.type)
+        }
+        return service.dispatch({ action: 'record.save', args, sessionId }, actor)
+      }
+      if (params.action === 'delete') {
+        return service.dispatch({ action: 'record.delete', args, sessionId }, actor)
+      }
+      if (params.action === 'get_md') {
+        const res = await service.dispatch({ action: 'workbench.view', args: { bookId }, sessionId }, actor)
+        if (!res.ok) return res
+        return {
+          ok: true,
+          data: {
+            bookId,
+            memoryMd: res.data.book.memoryMd,
+            revision: res.data.book.memoryRevision,
+          },
+        }
+      }
+      if (params.action === 'save_md') {
+        return service.dispatch({ action: 'memory.saveMd', args, sessionId }, actor)
+      }
+      return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+    },
+  }
+
+  const novelReview = {
+    name: 'novel_review',
+    description: 'Search chapters/records, run multi-category consistency checks (world/character/timeline/plot/style), assemble AI writing/review context packs, persist/resolve structured AI findings, or render TXT/Markdown exports. Omit bookId to use the focused book.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: ['search', 'review', 'render', 'context_pack', 'save_findings', 'resolve_finding', 'list_findings'],
+        required: true,
+        description: 'Operation: search | review | render | context_pack | save_findings | resolve_finding | list_findings.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book for this session.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters: search({ keyword?, id?, type? }), review({ chapterId? }), render({ volume?, start?, end?, format?: "txt"|"md", notes?: boolean }), context_pack({ chapterId?, task?: "continue"|"expand"|"polish"|"draft"|"check", selection? }), save_findings({ findings: [...], replaceOpen?: boolean }), resolve_finding({ findingId, resolved?: boolean }), list_findings({ chapterId?, category?, openOnly?: boolean }).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => ['search', 'review', 'render', 'context_pack', 'list_findings'].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      const args = { ...mergeArgs(params), bookId }
+
+      const actionMap = {
+        search: 'search.query',
+        review: 'review.run',
+        render: 'render.export',
+        context_pack: 'context.pack',
+        save_findings: 'review.saveFindings',
+        resolve_finding: 'review.resolveFinding',
+        list_findings: 'review.listFindings',
+      }
+      const mapped = actionMap[params.action]
+      if (!mapped) return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+      return service.dispatch({ action: mapped, args, sessionId }, actor)
+    },
+  }
+
+  const novelDrafts = {
+    name: 'novel_drafts',
+    description: 'Propose candidate drafts (chapters/records/memory diffs with consistency review), list or inspect drafts, and compare multi-branch trial drafts. Approval/rejection/rewrite/rebase remain strictly author-only.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: ['propose', 'list', 'get', 'compare'],
+        required: true,
+        description: 'Operation: propose | list | get | compare.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book for this session.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters: propose({ changes: [...], title?, summary?, parentDraftId?, branchLabel?, sourceTaskId?, dependencies? }), list({ status?, branchLabel? }), get({ draftId }), compare({ draftIds: [...] }).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => ['list', 'get', 'compare'].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      const args = { ...mergeArgs(params), bookId }
+      const actionMap = {
+        propose: 'draft.propose',
+        list: 'draft.list',
+        get: 'draft.get',
+        compare: 'draft.compare',
+      }
+      const mapped = actionMap[params.action]
+      if (!mapped) return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+      return service.dispatch({ action: mapped, args, sessionId }, actor)
+    },
+  }
+
+  const novelWorkflow = {
+    name: 'novel_workflow',
+    description: 'Inspect 8-role assistant staff and allowlisted skills, run multi-bot and multi-chapter director tasks with one-time tickets and checkpoints, query usage/budget ledger, and compute delete/edit impact previews.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: [
+          'staff_get',
+          'skills_list',
+          'task_start',
+          'task_list',
+          'task_checkpoint',
+          'task_submit',
+          'task_pause',
+          'task_resume',
+          'task_cancel',
+          'task_retry',
+          'task_fail',
+          'usage_query',
+          'impact_preview',
+        ],
+        required: true,
+        description: 'Operation: staff_get | skills_list | task_start | task_list | task_checkpoint | task_submit | task_pause | task_resume | task_cancel | task_retry | task_fail | usage_query | impact_preview.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book for this session.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters for staff, skills, task director lifecycle, usage ledger, or impact_preview({ ids: [...] }).',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => ['staff_get', 'skills_list', 'task_list', 'task_checkpoint', 'usage_query', 'impact_preview'].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      const args = { ...mergeArgs(params), bookId }
+      const actionMap = {
+        staff_get: 'staff.get',
+        skills_list: 'skills.list',
+        task_start: 'task.start',
+        task_list: 'task.list',
+        task_checkpoint: 'task.checkpoint',
+        task_submit: 'task.submit',
+        task_pause: 'task.pause',
+        task_resume: 'task.resume',
+        task_cancel: 'task.cancel',
+        task_retry: 'task.retry',
+        task_fail: 'task.fail',
+        usage_query: 'usage.query',
+        impact_preview: 'impact.preview',
+      }
+      const mapped = actionMap[params.action]
+      if (!mapped) return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+      return service.dispatch({ action: mapped, args, sessionId }, actor)
+    },
+  }
+
+  const novelStudio = {
+    name: 'novel_studio',
+    description: 'Run author studio tools: style scenario tester, read-only reference book comparison, opening wizard pitch generation, legacy manuscript preview/extraction, short story planning/review/export, timepoint-gated character interviews, and plugin registry inspection.',
+    host: 'independent',
+    parameters: {
+      action: {
+        type: 'string',
+        enum: [
+          'style_test',
+          'reference_list',
+          'reference_compare',
+          'wizard_get',
+          'wizard_generate',
+          'legacy_preview',
+          'legacy_extract',
+          'short_plan',
+          'short_review',
+          'short_export',
+          'interview_ask',
+          'interview_list',
+          'type_plugins',
+          'plugins_list',
+        ],
+        required: true,
+        description: 'Operation: style_test | reference_list | reference_compare | wizard_get | wizard_generate | legacy_preview | legacy_extract | short_plan | short_review | short_export | interview_ask | interview_list | type_plugins | plugins_list.',
+      },
+      bookId: {
+        type: 'string',
+        description: 'Optional book ID; defaults to the focused book when required.',
+      },
+      args: {
+        type: 'object',
+        additionalProperties: true,
+        description: 'Action parameters for style_test, reference, wizard, legacy, short story, interview, or plugin inspection.',
+      },
+    },
+    output: { schema: NOVEL_RESULT_OUTPUT_SCHEMA, render: renderToolResult },
+    isConcurrencySafe: (params) => [
+      'style_test',
+      'reference_list',
+      'wizard_get',
+      'legacy_preview',
+      'legacy_extract',
+      'short_review',
+      'short_export',
+      'interview_list',
+      'type_plugins',
+      'plugins_list',
+    ].includes(params?.action),
+    async execute(params, exec) {
+      const actor = getActor(exec)
+      const sessionId = actor.sessionId
+      const rawArgs = mergeArgs(params)
+
+      const libraryScoped = new Set(['reference_list', 'legacy_preview', 'type_plugins', 'plugins_list'])
+      const actionMap = {
+        style_test: 'style.test',
+        reference_list: 'reference.list',
+        reference_compare: 'reference.compare',
+        wizard_get: 'wizard.get',
+        wizard_generate: 'wizard.generate',
+        legacy_preview: 'legacy.preview',
+        legacy_extract: 'legacy.extract',
+        short_plan: 'short.plan',
+        short_review: 'short.review',
+        short_export: 'short.export',
+        interview_ask: 'interview.ask',
+        interview_list: 'interview.list',
+        type_plugins: 'typePlugin.list',
+        plugins_list: 'plugin.list',
+      }
+      const mapped = actionMap[params.action]
+      if (!mapped) return { ok: false, code: 'UNKNOWN_ACTION', message: `Unsupported action: ${params.action}` }
+
+      if (libraryScoped.has(params.action)) {
+        const bookId = await resolveBookId(service, params, exec)
+        const args = bookId && params.action === 'reference_list' ? { ...rawArgs, bookId } : rawArgs
+        return service.dispatch({ action: mapped, args, sessionId }, actor)
+      }
+      if (params.action === 'wizard_generate') {
+        const bookId = await resolveBookId(service, params, exec)
+        const args = bookId ? { ...rawArgs, bookId } : rawArgs
+        return service.dispatch({ action: mapped, args, sessionId }, actor)
+      }
+
+      const bookId = await resolveBookId(service, params, exec)
+      if (!bookId) return noBookFocusedError()
+      return service.dispatch({ action: mapped, args: { ...rawArgs, bookId }, sessionId }, actor)
+    },
+  }
 
   return [
-    {
-      name: 'novel_hello',
-      description:
-        'Negotiate contract version and inspect Novel-Engine DSH capabilities (poll mode, resume/model step support, confirm=false; author approvals stay in Web).',
-      parameters: {},
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => true,
-      presentCall: () => ({
-        card: 'generic',
-        title: 'Novel Engine: check capabilities',
-        kind: 'read',
-      }),
-      async execute(_args, exec) {
-        return callBridge({ contract: CONTRACT_VERSION, op: 'hello' }, exec)
-      },
-    },
-
-    {
-      name: 'novel_list',
-      description: 'List all Novel-Engine books accessible to the local author with book ID, title, genre, and latest official version.',
-      parameters: {},
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => true,
-      presentCall: () => ({
-        card: 'generic',
-        title: 'Novel Engine: list books',
-        kind: 'read',
-      }),
-      async execute(_args, exec) {
-        return callBridge({ contract: CONTRACT_VERSION, op: 'list' }, exec)
-      },
-    },
-
-    {
-      name: 'novel_create',
-      description: 'Create a new Novel-Engine book at official version 0. Supply a stable key to make retries idempotent.',
-      parameters: {
-        title: { type: 'string', required: true, description: 'Non-empty book title.' },
-        genre: { type: 'string', description: 'Optional genre label (defaults to "其他").' },
-        base: { type: 'integer', description: 'Baseline version for creation (defaults to 0).' },
-        key: { type: 'string', description: 'Optional idempotency key; omit to generate one.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => false,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: create book "${args.title}"`,
-        kind: 'edit',
-        rawInput: pickDefined({ title: args.title, genre: args.genre }),
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.title, 'title', violations)
-        assertOptionalNonEmptyString(args.genre, 'genre', violations)
-        assertOptionalNonNegativeInt(args.base, 'base', violations)
-        assertOptionalNonEmptyString(args.key, 'key', violations)
-        throwIfViolations(violations, ArgsError)
-
-        const params = pickDefined({ title: args.title, genre: args.genre })
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'create',
-          base: args.base ?? 0,
-          key: resolveKey(args.key, idFactory),
-          params,
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_open',
-      description: 'Open an official snapshot of a Novel-Engine book, returning title, genre, official records, and ordered volume/chapter/outline IDs.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        version: { type: 'integer', description: 'Optional official snapshot version (defaults to latest).' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => true,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: args.version !== undefined
-          ? `Novel Engine: open book ${args.book} (v${args.version})`
-          : `Novel Engine: open book ${args.book}`,
-        kind: 'read',
-        rawInput: pickDefined({ book: args.book, version: args.version }),
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertOptionalNonNegativeInt(args.version, 'version', violations)
-        throwIfViolations(violations, ArgsError)
-
-        const params = pickDefined({ version: args.version })
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'open',
-          book: args.book,
-          params,
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_search',
-      description:
-        'Search an authorized Novel-Engine book official snapshot by keyword, record ID, source chapter, unresolved threads, or newest summaries within a JSON character budget.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        version: { type: 'integer', description: 'Optional official snapshot version (defaults to latest).' },
-        keyword: { type: 'string', description: 'Case-insensitive substring matched against record text.' },
-        id: { type: 'string', description: 'Exact record ID filter.' },
-        source: { type: 'string', description: 'Source chapter ID filter.' },
-        unresolved: { type: 'boolean', description: 'When true, return only unresolved thread records.' },
-        recent: { type: 'integer', description: 'Return at most N newest chapter summaries (non-negative integer).' },
-        budget: { type: 'integer', description: 'Character budget across returned record JSON (non-negative integer, default 10000).' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => true,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: search book ${args.book}`,
-        kind: 'search',
-        rawInput: pickDefined({
-          book: args.book,
-          version: args.version,
-          keyword: args.keyword,
-          id: args.id,
-          source: args.source,
-          unresolved: args.unresolved,
-          recent: args.recent,
-          budget: args.budget,
-        }),
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertOptionalNonNegativeInt(args.version, 'version', violations)
-        assertOptionalNonEmptyString(args.id, 'id', violations)
-        assertOptionalNonEmptyString(args.source, 'source', violations)
-        assertOptionalNonNegativeInt(args.recent, 'recent', violations)
-        assertOptionalNonNegativeInt(args.budget, 'budget', violations)
-        throwIfViolations(violations, ArgsError)
-
-        const params = pickDefined({
-          version: args.version,
-          keyword: args.keyword,
-          id: args.id,
-          source: args.source,
-          unresolved: args.unresolved,
-          recent: args.recent,
-          budget: args.budget,
-        })
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'search',
-          book: args.book,
-          params,
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_propose',
-      description:
-        'Propose candidate record changes against an explicit official baseline version. Creates a pending draft with diff, warnings, and preview hash; never approves or modifies official text (author must approve in Web).',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        base: { type: 'integer', required: true, description: 'Expected official baseline version.' },
-        changes: {
-          type: 'array',
-          required: true,
-          description: 'Non-empty list of candidate record patches (each requires id; new records need type and text; deletion uses delete: true).',
-          items: CHANGE_ITEM_SCHEMA,
-        },
-        key: { type: 'string', description: 'Optional idempotency key; omit to generate one.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => false,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: propose draft for ${args.book} (base v${args.base})`,
-        kind: 'edit',
-        rawInput: {
-          book: args.book,
-          base: args.base,
-          changesCount: Array.isArray(args.changes) ? args.changes.length : 0,
-        },
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonNegativeInt(args.base, 'base', violations)
-        assertChangesArray(args.changes, { required: true }, violations)
-        assertOptionalNonEmptyString(args.key, 'key', violations)
-        throwIfViolations(violations, ArgsError)
-
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'propose',
-          book: args.book,
-          base: args.base,
-          key: resolveKey(args.key, idFactory),
-          params: { changes: args.changes },
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_draft',
-      description: 'Inspect a pending, approved, rejected, or superseded draft by book ID and draft ID, including changes, affected records, warnings, and preview hash.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        draft: { type: 'string', required: true, description: 'Draft ID.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => true,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: inspect draft ${args.draft}`,
-        kind: 'read',
-        rawInput: { book: args.book, draft: args.draft },
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonEmptyString(args.draft, 'draft', violations)
-        throwIfViolations(violations, ArgsError)
-
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'draft',
-          book: args.book,
-          params: { draft: args.draft },
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_start',
-      description:
-        'Start a multi-role (or single-chapter edit) Novel-Engine writing task bound to an official baseline version and target chapter ID. Returns task ID, step, one-time ticket, active role, and assistant instructions.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        base: { type: 'integer', required: true, description: 'Expected official baseline version.' },
-        target: { type: 'string', required: true, description: 'Target chapter record ID.' },
-        goal: { type: 'string', description: 'Optional writing or editing goal.' },
-        edit: { type: 'boolean', description: 'When true, run single-chapter edit route instead of full 8-role route.' },
-        mode: {
-          type: 'string',
-          enum: ['new', 'append', 'range', 'replace'],
-          description: 'Optional chapter writing mode.',
-        },
-        span: {
-          type: 'array',
-          items: { type: 'integer' },
-          description: 'Half-open character range [start, end], required if and only if mode is "range".',
-        },
-        key: { type: 'string', description: 'Optional idempotency key; omit to generate one.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => false,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: start task on ${args.target}`,
-        kind: 'execute',
-        rawInput: pickDefined({
-          book: args.book,
-          base: args.base,
-          target: args.target,
-          mode: args.mode,
-          edit: args.edit,
-        }),
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonNegativeInt(args.base, 'base', violations)
-        assertNonEmptyString(args.target, 'target', violations)
-        assertOptionalNonEmptyString(args.key, 'key', violations)
-        if (args.mode === 'range') {
-          if (!Array.isArray(args.span) || args.span.length !== 2
-            || !isNonNegativeInt(args.span[0]) || !isNonNegativeInt(args.span[1])
-            || args.span[0] > args.span[1]) {
-            violations.push('span must be a 2-element [start, end] array of non-negative integers with start <= end when mode is "range"')
-          }
-        } else if (args.span !== undefined) {
-          violations.push('span is only allowed when mode is "range"')
-        }
-        throwIfViolations(violations, ArgsError)
-
-        const params = pickDefined({
-          target: args.target,
-          goal: args.goal,
-          edit: args.edit,
-          mode: args.mode,
-          span: args.span,
-        })
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'start',
-          book: args.book,
-          base: args.base,
-          key: resolveKey(args.key, idFactory),
-          params,
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_checkpoint',
-      description: 'Query a Novel-Engine task checkpoint after reconnect or ticket mismatch to retrieve current status, role, step, one-time ticket, reports, and candidate rows.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        task: { type: 'string', required: true, description: 'Task ID.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => true,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: checkpoint task ${args.task}`,
-        kind: 'read',
-        rawInput: { book: args.book, task: args.task },
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonEmptyString(args.task, 'task', violations)
-        throwIfViolations(violations, ArgsError)
-
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'checkpoint',
-          book: args.book,
-          params: { task: args.task },
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_submit',
-      description:
-        'Submit the active role output (report and role-permitted candidate changes) for a Novel-Engine task step using its current task, step, and one-time ticket. The final step produces a pending draft only (author approval stays in Web).',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        base: { type: 'integer', required: true, description: 'Task baseline version.' },
-        task: { type: 'string', required: true, description: 'Task ID.' },
-        step: { type: 'integer', required: true, description: 'Current step index.' },
-        ticket: { type: 'string', required: true, description: 'Current one-time ticket.' },
-        report: { type: 'string', required: true, description: 'Non-empty role report.' },
-        changes: {
-          type: 'array',
-          description: 'Optional candidate record patches permitted for the current role (must be empty/omitted for read-only roles).',
-          items: CHANGE_ITEM_SCHEMA,
-        },
-        usage: { type: 'json', description: 'Optional model usage metadata.' },
-        key: { type: 'string', description: 'Optional idempotency key; omit to generate one.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => false,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: submit step ${args.step} for task ${args.task}`,
-        kind: 'edit',
-        rawInput: {
-          book: args.book,
-          task: args.task,
-          step: args.step,
-          changesCount: Array.isArray(args.changes) ? args.changes.length : 0,
-        },
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonNegativeInt(args.base, 'base', violations)
-        assertNonEmptyString(args.task, 'task', violations)
-        assertNonNegativeInt(args.step, 'step', violations)
-        assertNonEmptyString(args.ticket, 'ticket', violations)
-        assertNonEmptyString(args.report, 'report', violations)
-        assertChangesArray(args.changes, { required: false }, violations)
-        assertOptionalNonEmptyString(args.key, 'key', violations)
-        throwIfViolations(violations, ArgsError)
-
-        const params = pickDefined({
-          task: args.task,
-          step: args.step,
-          ticket: args.ticket,
-          report: args.report,
-          changes: args.changes,
-          usage: args.usage,
-        })
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'submit',
-          book: args.book,
-          base: args.base,
-          key: resolveKey(args.key, idFactory),
-          params,
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_pause',
-      description: 'Pause a running Novel-Engine task using its current task ID, step, and one-time ticket.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        base: { type: 'integer', required: true, description: 'Task baseline version.' },
-        task: { type: 'string', required: true, description: 'Task ID.' },
-        step: { type: 'integer', required: true, description: 'Current step index.' },
-        ticket: { type: 'string', required: true, description: 'Current one-time ticket.' },
-        key: { type: 'string', description: 'Optional idempotency key; omit to generate one.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => false,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: pause task ${args.task}`,
-        kind: 'other',
-        rawInput: { book: args.book, task: args.task, step: args.step },
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonNegativeInt(args.base, 'base', violations)
-        assertNonEmptyString(args.task, 'task', violations)
-        assertNonNegativeInt(args.step, 'step', violations)
-        assertNonEmptyString(args.ticket, 'ticket', violations)
-        assertOptionalNonEmptyString(args.key, 'key', violations)
-        throwIfViolations(violations, ArgsError)
-
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'pause',
-          book: args.book,
-          base: args.base,
-          key: resolveKey(args.key, idFactory),
-          params: { task: args.task, step: args.step, ticket: args.ticket },
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_resume',
-      description: 'Resume a paused Novel-Engine task using its latest task ID, step, and one-time ticket from checkpoint.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        base: { type: 'integer', required: true, description: 'Task baseline version.' },
-        task: { type: 'string', required: true, description: 'Task ID.' },
-        step: { type: 'integer', required: true, description: 'Current step index.' },
-        ticket: { type: 'string', required: true, description: 'Latest one-time ticket.' },
-        key: { type: 'string', description: 'Optional idempotency key; omit to generate one.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => false,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: resume task ${args.task}`,
-        kind: 'other',
-        rawInput: { book: args.book, task: args.task, step: args.step },
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonNegativeInt(args.base, 'base', violations)
-        assertNonEmptyString(args.task, 'task', violations)
-        assertNonNegativeInt(args.step, 'step', violations)
-        assertNonEmptyString(args.ticket, 'ticket', violations)
-        assertOptionalNonEmptyString(args.key, 'key', violations)
-        throwIfViolations(violations, ArgsError)
-
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'resume',
-          book: args.book,
-          base: args.base,
-          key: resolveKey(args.key, idFactory),
-          params: { task: args.task, step: args.step, ticket: args.ticket },
-        }, exec)
-      },
-    },
-
-    {
-      name: 'novel_cancel',
-      description: 'Cancel a running or paused Novel-Engine task using its current task ID, step, and one-time ticket.',
-      parameters: {
-        book: { type: 'string', required: true, description: 'Book ID.' },
-        base: { type: 'integer', required: true, description: 'Current official book version (matches task or latest baseline).' },
-        task: { type: 'string', required: true, description: 'Task ID.' },
-        step: { type: 'integer', required: true, description: 'Current step index.' },
-        ticket: { type: 'string', required: true, description: 'Current one-time ticket.' },
-        key: { type: 'string', description: 'Optional idempotency key; omit to generate one.' },
-      },
-      output: {
-        schema: HARNESS_RESULT_OUTPUT_SCHEMA,
-        render: renderHarnessResult,
-      },
-      isConcurrencySafe: () => false,
-      presentCall: (args) => ({
-        card: 'generic',
-        title: `Novel Engine: cancel task ${args.task}`,
-        kind: 'other',
-        rawInput: { book: args.book, task: args.task, step: args.step },
-      }),
-      async execute(args, exec) {
-        const violations = []
-        assertNonEmptyString(args.book, 'book', violations)
-        assertNonNegativeInt(args.base, 'base', violations)
-        assertNonEmptyString(args.task, 'task', violations)
-        assertNonNegativeInt(args.step, 'step', violations)
-        assertNonEmptyString(args.ticket, 'ticket', violations)
-        assertOptionalNonEmptyString(args.key, 'key', violations)
-        throwIfViolations(violations, ArgsError)
-
-        return callBridge({
-          contract: CONTRACT_VERSION,
-          op: 'cancel',
-          book: args.book,
-          base: args.base,
-          key: resolveKey(args.key, idFactory),
-          params: { task: args.task, step: args.step, ticket: args.ticket },
-        }, exec)
-      },
-    },
+    novelBooks,
+    novelChapters,
+    novelOutline,
+    novelWorld,
+    novelMemory,
+    novelReview,
+    novelDrafts,
+    novelWorkflow,
+    novelStudio,
   ]
 }

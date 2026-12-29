@@ -15,7 +15,7 @@
           <span class="brand-seal" aria-hidden="true">墨</span>
           <div class="brand-text">
             <span class="brand-name">Novel-Engine</span>
-            <span class="brand-sub">中文创作工作台</span>
+          <span class="brand-sub" data-i18n="brandSub">中文创作工作台</span>
           </div>
         </div>
         <div class="divider-v" aria-hidden="true"></div>
@@ -34,7 +34,8 @@
           <span id="harnessPillText">连接契约中…</span>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshAll" title="从后端重新同步书库与当前作品">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnToggleLanguage" title="切换界面语言">EN</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshAll" data-i18n="sync" title="从后端重新同步书库与当前作品">
             同步状态
           </button>
           <button type="button" class="btn btn-ghost btn-sm" id="btnToggleLog" aria-expanded="false">
@@ -54,8 +55,11 @@
         <!-- Books Section -->
         <section class="panel-section books-section">
           <div class="section-header">
-            <h2>作品库</h2>
-            <button type="button" class="btn btn-primary btn-xs" id="btnOpenCreateBook">+ 新建作品</button>
+            <h2 data-i18n="libraryTitle">作品库</h2>
+            <div class="section-header-actions">
+              <button type="button" class="btn btn-ghost btn-xs" id="btnOpenImportBook" data-i18n="importPackage" title="导入 F13 JSON 作品包">导入</button>
+              <button type="button" class="btn btn-primary btn-xs" id="btnOpenCreateBook" data-i18n="newBook">+ 新建作品</button>
+            </div>
           </div>
           <div class="book-list" id="bookList" role="listbox" aria-label="作品列表">
             <div class="empty-hint">正在加载作品库…</div>
@@ -73,7 +77,7 @@
                 检索 <span class="count-pill" id="otherRecordCount">0</span>
               </button>
             </div>
-            <button type="button" class="btn btn-secondary btn-xs" id="btnNewChapter" disabled>+ 新建章节</button>
+            <button type="button" class="btn btn-secondary btn-xs" id="btnNewChapter" data-i18n="newChapter" disabled>+ 新建章节</button>
           </div>
 
           <div class="chapter-list" id="chapterList">
@@ -82,8 +86,8 @@
 
           <div class="search-panel" id="searchPanel" hidden>
             <form class="search-form" id="officialSearchForm" autocomplete="off">
-              <input type="text" id="inputSearchKeyword" placeholder="检索正式版关键词…">
-              <button type="submit" class="btn btn-secondary btn-xs" id="btnRunSearch">检索</button>
+              <input type="text" id="inputSearchKeyword" data-i18n-placeholder="searchPlaceholder" placeholder="检索正式版关键词…">
+              <button type="submit" class="btn btn-secondary btn-xs" id="btnRunSearch" data-i18n="search">检索</button>
             </form>
             <div class="search-meta" id="searchMeta">检索范围：当前正式版本（search）</div>
             <div class="record-list" id="searchResultList">
@@ -97,14 +101,23 @@
       <section class="workspace-center">
         <div class="workspace-tabs">
           <div class="tab-bar" role="tablist">
-            <button type="button" class="tab-btn active" id="tabEditor" role="tab" aria-selected="true">
+            <button type="button" class="tab-btn active" id="tabEditor" data-i18n="tabEditor" role="tab" aria-selected="true">
               章节编辑与制稿
             </button>
-            <button type="button" class="tab-btn" id="tabReadback" role="tab" aria-selected="false">
+            <button type="button" class="tab-btn" id="tabReadback" data-i18n="tabReadback" role="tab" aria-selected="false">
               正式稿回读
             </button>
-            <button type="button" class="tab-btn" id="tabRenderBook" role="tab" aria-selected="false">
-              全书正式阅读稿
+            <button type="button" class="tab-btn" id="tabBible" data-i18n="tabBible" role="tab" aria-selected="false">
+              立项与设定集
+            </button>
+            <button type="button" class="tab-btn" id="tabRenderBook" data-i18n="tabRender" role="tab" aria-selected="false">
+              阅读稿与交换
+            </button>
+            <button type="button" class="tab-btn" id="tabAnalysis" data-i18n="tabAnalysis" role="tab" aria-selected="false">
+              审阅与分析
+            </button>
+            <button type="button" class="tab-btn" id="tabToolbox" data-i18n="tabToolbox" role="tab" aria-selected="false">
+              创作工具箱
             </button>
           </div>
           <div class="workspace-meta" id="workspaceMeta"></div>
@@ -116,7 +129,12 @@
         <!-- Historical Version Notice -->
         <div class="history-banner" id="historyBanner" hidden>
           <span>当前正在回读历史正式版 <strong id="historyVersionLabel"></strong>（只读视角）。编辑提案将始终基于最新正式版。</span>
-          <button type="button" class="btn btn-secondary btn-xs" id="btnBackLatest">返回最新正式版</button>
+          <div class="history-actions">
+            <button type="button" class="btn btn-secondary btn-xs" id="btnRollbackToVersion" data-i18n="rollback">
+              基于此版本生成回滚待审稿
+            </button>
+            <button type="button" class="btn btn-secondary btn-xs" id="btnBackLatest" data-i18n="backLatest">返回最新正式版</button>
+          </div>
         </div>
 
         <!-- Tab 1: Chapter Editor -->
@@ -216,10 +234,12 @@
               <div class="editor-footer-left">
                 <span class="baseline-chip" id="editorBaselineChip">基线：v0</span>
                 <span class="dirty-chip" id="editorDirtyChip" hidden>有未提交编辑</span>
+                <span class="local-draft-chip" id="localDraftChip" hidden>本地草稿</span>
               </div>
               <div class="editor-footer-right">
-                <button type="button" class="btn btn-ghost" id="btnResetEditor">还原为正式稿</button>
-                <button type="submit" class="btn btn-primary" id="btnSubmitProposal">
+                <button type="button" class="btn btn-ghost" id="btnFormatText" data-i18n="format" title="整理空行与行尾空格（Ctrl/Cmd+Shift+F）">整理排版</button>
+                <button type="button" class="btn btn-ghost" id="btnResetEditor" data-i18n="resetEditor">还原为正式稿</button>
+                <button type="submit" class="btn btn-primary" id="btnSubmitProposal" data-i18n="submitProposal">
                   生成待审提案
                 </button>
               </div>
@@ -252,28 +272,556 @@
           </div>
         </div>
 
-        <!-- Tab 3: Full Book Official Readback -->
+        <!-- Tab 3: All-Record Story Bible (F02/F03/F04/F08/F12/F20/F23) -->
+        <div class="pane-body" id="paneBible" hidden>
+          <div class="studio-toolbar bible-toolbar">
+            <div class="filter-row">
+              <select id="bibleGroupFilter" aria-label="按分组筛选">
+                <option value="all">全部分组</option>
+                <option value="setup">立项与文风</option>
+                <option value="world">世界观</option>
+                <option value="cast">人物与关系</option>
+                <option value="plan">大纲与节奏</option>
+                <option value="memory">记忆与伏笔</option>
+                <option value="custom">自定义类型 (F12)</option>
+              </select>
+              <select id="bibleTypeFilter" aria-label="按类型筛选">
+                <option value="all">全部类型</option>
+              </select>
+              <input type="text" id="bibleKeywordFilter" placeholder="筛选 ID / 标题 / 正文…" class="filter-input">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chkBibleUnresolved">
+                <span>仅未回收伏笔</span>
+              </label>
+            </div>
+            <div class="toolbar-actions">
+              <span class="muted-text" id="bibleCountLabel">0 条</span>
+              <button type="button" class="btn btn-primary btn-xs" id="btnNewBibleRecord">+ 新建设定记录</button>
+            </div>
+          </div>
+
+          <div class="bible-split">
+            <div class="bible-list-col">
+              <div class="bible-record-list" id="bibleRecordList">
+                <div class="empty-hint">请先选择作品以浏览立项、人物、设定、大纲与记忆。</div>
+              </div>
+            </div>
+
+            <div class="bible-detail-col">
+              <div class="empty-hint" id="bibleDetailEmpty">从左侧选择记录查看详情与引用，或点击「+ 新建设定记录」生成待审提案。</div>
+
+              <div id="bibleDetailWrap" hidden>
+                <!-- Linked Records & Impact -->
+                <div class="bible-links-card" id="bibleLinksCard" hidden>
+                  <div class="bible-links-head">
+                    <strong>引用与关联记录</strong>
+                    <button type="button" class="btn btn-secondary btn-xs" id="btnBibleImpact">影响预览 (impact)</button>
+                  </div>
+                  <div class="chip-list" id="bibleLinksList"></div>
+                  <div class="impact-inline-box" id="bibleImpactBox" hidden></div>
+                </div>
+
+                <form class="bible-form" id="bibleForm" autocomplete="off">
+                  <div class="field-row">
+                    <label class="field field-sm">
+                      <span>记录 ID <em class="req">*</em></span>
+                      <input type="text" id="inputBibleId" required placeholder="如 char-lin">
+                    </label>
+                    <label class="field field-sm">
+                      <span>记录类型 <em class="req">*</em></span>
+                      <select id="selectBibleType"></select>
+                    </label>
+                    <label class="field field-sm" id="bibleCustomTypeWrap" hidden>
+                      <span>自定义类型名 (F12)</span>
+                      <input type="text" id="inputBibleCustomType" placeholder="插件声明的类型名">
+                    </label>
+                    <label class="field field-grow">
+                      <span>标题 / 名称</span>
+                      <input type="text" id="inputBibleTitle" placeholder="可选标题或姓名">
+                    </label>
+                  </div>
+
+                  <!-- Brief / Idea structured fields -->
+                  <div class="bible-extra-group" id="bibleBriefFields" hidden>
+                    <div class="field-row">
+                      <label class="field field-sm"><span>题材 (genre)</span><input type="text" id="inputBriefGenre" placeholder="如 悬疑"></label>
+                      <label class="field field-sm"><span>读者 (audience)</span><input type="text" id="inputBriefAudience" placeholder="目标读者"></label>
+                      <label class="field field-sm"><span>篇幅 (length)</span><input type="text" id="inputBriefLength" placeholder="如 30万字"></label>
+                      <label class="field field-sm"><span>视角 (pov)</span><input type="text" id="inputBriefPov" placeholder="如 第一人称"></label>
+                    </div>
+                    <div class="field-row">
+                      <label class="field field-grow"><span>禁写项 (ban)</span><input type="text" id="inputBriefBan" placeholder="禁止元素或雷点"></label>
+                      <label class="checkbox-inline" style="align-self:flex-end;padding-bottom:6px;">
+                        <input type="checkbox" id="chkBriefSuggestion">
+                        <span>标为模型建议 (suggestion)</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Order fields: chapter / volume / outline -->
+                  <div class="bible-extra-group" id="bibleOrderFields" hidden>
+                    <div class="field-row">
+                      <label class="field field-xs"><span>卷号 (volume)</span><input type="number" id="inputBibleVolume" min="1" step="1" value="1"></label>
+                      <label class="field field-xs"><span>顺序 (order)</span><input type="number" id="inputBibleOrder" min="1" step="1" value="1"></label>
+                    </div>
+                  </div>
+
+                  <!-- Relation endpoints -->
+                  <div class="bible-extra-group" id="bibleRelationFields" hidden>
+                    <div class="field-row">
+                      <label class="field field-grow"><span>人物端点 A</span><select id="selectRelCharA"></select></label>
+                      <label class="field field-grow"><span>人物端点 B</span><select id="selectRelCharB"></select></label>
+                    </div>
+                  </div>
+
+                  <!-- Beat pacing fields -->
+                  <div class="bible-extra-group" id="bibleBeatFields" hidden>
+                    <div class="field-row">
+                      <label class="field field-grow"><span>铺垫章 (setup)</span><select id="selectBeatSetup"></select></label>
+                      <label class="field field-grow"><span>目标章 (goal)</span><select id="selectBeatGoal"></select></label>
+                      <label class="field field-grow"><span>实际章 (actual)</span><select id="selectBeatActual"></select></label>
+                    </div>
+                  </div>
+
+                  <!-- Memory / Thread fields -->
+                  <div class="bible-extra-group" id="bibleMemoryFields" hidden>
+                    <div class="field-row">
+                      <label class="field field-grow"><span>来源章 (source)</span><select id="selectBibleSource"></select></label>
+                      <label class="checkbox-inline" id="bibleThreadResolvedWrap" hidden style="align-self:flex-end;padding-bottom:6px;">
+                        <input type="checkbox" id="chkBibleResolved">
+                        <span>已回收 (resolved)</span>
+                      </label>
+                    </div>
+                    <label class="field">
+                      <span>原文引文 (quote，须与来源章原文完全一致)</span>
+                      <div class="inline-action-row">
+                        <input type="text" id="inputBibleQuote" placeholder="可从下方来源章原文中选中后点按钮填入">
+                        <button type="button" class="btn btn-ghost btn-xs" id="btnPickBibleQuote">从选区填入引文</button>
+                      </div>
+                    </label>
+                    <textarea id="bibleSourcePreview" class="range-source-textarea" readonly rows="2" placeholder="选择来源章后可在此划词选取原文引文…"></textarea>
+                  </div>
+
+                  <!-- Style / Rule fields -->
+                  <div class="bible-extra-group" id="bibleStyleFields" hidden>
+                    <div class="field-row">
+                      <label class="checkbox-inline"><input type="checkbox" id="chkBibleEnabled" checked><span>启用规则 (enabled)</span></label>
+                      <label class="field field-sm"><span>限定场景 (scene)</span><input type="text" id="inputBibleScene" placeholder="可选，如 打斗"></label>
+                      <label class="field field-grow" id="bibleStyleSourceWrap" hidden><span>限定章节 (source，留空为全书)</span><select id="selectBibleStyleSource"></select></label>
+                    </div>
+                    <div class="field-row">
+                      <label class="field field-grow"><span>禁用表达 (ban，逗号或换行分隔)</span><input type="text" id="inputBibleBan" placeholder="如 突然, 不禁"></label>
+                      <label class="field field-grow"><span>冲突关键词 (contradictions，逗号分隔)</span><input type="text" id="inputBibleContradictions" placeholder="如 违背设定词"></label>
+                    </div>
+                    <label class="field">
+                      <span>文风偏好 JSON (preferences)</span>
+                      <input type="text" id="inputBiblePrefs" placeholder='如 {"pov":"第一人称","dialogue":"适中"}'>
+                    </label>
+                  </div>
+
+                  <label class="field">
+                    <span>内容正文 (text)</span>
+                    <textarea id="inputBibleText" rows="5" class="bible-textarea" placeholder="描述设定、人物动机、大纲场景、伏笔或规则说明…"></textarea>
+                  </label>
+
+                  <div class="field-row">
+                    <label class="field field-grow">
+                      <span>关联引用 ID (refs，逗号分隔)</span>
+                      <input type="text" id="inputBibleRefs" placeholder="如 ch-1-1, char-lin">
+                    </label>
+                  </div>
+
+                  <details class="bible-advanced">
+                    <summary>高级扩展字段 / F12 插件字段 (JSON 对象，修改自动保留原未知字段)</summary>
+                    <textarea id="inputBibleExtraJson" rows="3" class="mono-textarea" placeholder='{"customField": "value"}'></textarea>
+                  </details>
+
+                  <div class="bible-form-footer">
+                    <div class="bible-form-actions-left">
+                      <button type="button" class="btn btn-ghost btn-xs" id="btnBibleToggleLock" hidden>锁定/解锁提案</button>
+                      <button type="button" class="btn btn-danger-ghost btn-xs" id="btnBibleDelete" hidden>生成删除提案</button>
+                      <button type="button" class="btn btn-ghost btn-xs" id="btnBibleOpenChapter" hidden>去章节编辑器</button>
+                    </div>
+                    <div class="bible-form-actions-right">
+                      <button type="submit" class="btn btn-primary btn-sm" id="btnSubmitBibleProposal">生成待审提案 (propose)</button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Full Book Render Export (F16) & Package Exchange (F13) -->
         <div class="pane-body" id="paneRenderBook" hidden>
           <div class="render-toolbar">
             <div class="render-controls">
+              <label class="field field-inline">
+                <span>卷号</span>
+                <input type="number" id="inputRenderVolume" min="1" step="1" placeholder="全卷" class="input-compact">
+              </label>
+              <label class="field field-inline">
+                <span>起始章序</span>
+                <input type="number" id="inputRenderStart" min="1" step="1" value="1" class="input-compact">
+              </label>
+              <label class="field field-inline">
+                <span>结束章序</span>
+                <input type="number" id="inputRenderEnd" min="1" step="1" placeholder="至末章" class="input-compact">
+              </label>
               <label class="checkbox-inline">
                 <input type="checkbox" id="chkRenderMarkdown">
-                <span>Markdown 标题格式</span>
+                <span>Markdown (.md)</span>
               </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chkRenderNotes">
+                <span>附带作者笔记</span>
+              </label>
+              <button type="button" class="btn btn-primary btn-xs" id="btnRunRender">生成阅读稿 (render)</button>
             </div>
             <div class="render-status" id="renderStatus"></div>
           </div>
+
+          <div class="export-action-bar">
+            <div class="export-group">
+              <button type="button" class="btn btn-secondary btn-xs" id="btnDownloadManuscript" disabled>下载正文</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="btnDownloadNotes" hidden>下载作者笔记</button>
+            </div>
+            <div class="export-group f13-exchange-group">
+              <span class="muted-text">F13 作品交换：</span>
+              <button type="button" class="btn btn-secondary btn-xs" id="btnExportPackage">导出正式数据包 (JSON)</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnDownloadPackage" hidden>下载 JSON 包</button>
+              <code id="exportChecksumDisplay" class="hash-code" hidden></code>
+            </div>
+          </div>
+
           <div class="render-warnings" id="renderWarnings" hidden></div>
           <article class="render-output" id="renderOutput">
-            <div class="empty-hint">选择作品后可按卷章顺序回读完整正式稿。</div>
+            <div class="empty-hint">选择作品后可按卷章范围调用后端生成正式阅读稿与独立作者笔记。</div>
           </article>
+          <section class="render-notes-panel" id="renderNotesPanel" hidden>
+            <div class="render-notes-head"><strong>作者笔记（与正文分离导出）</strong></div>
+            <pre class="render-notes-pre" id="renderNotesOutput"></pre>
+          </section>
+        </div>
+
+        <!-- Tab 5: Author Review, Comparison, Pacing & Style Tools (F06/F11/F15/F20/F23/F24) -->
+        <div class="pane-body" id="paneAnalysis" hidden>
+          <div class="subpane-tabs" role="tablist">
+            <button type="button" class="pill-tab active" data-analysis-tab="review">连贯性审稿 (F06)</button>
+            <button type="button" class="pill-tab" data-analysis-tab="compare">版本与分支对比 (F11/F15)</button>
+            <button type="button" class="pill-tab" data-analysis-tab="beats">爽点节奏看板 (F20)</button>
+            <button type="button" class="pill-tab" data-analysis-tab="impact">影响预览 (F24)</button>
+            <button type="button" class="pill-tab" data-analysis-tab="style">文风规则沙盒 (F23)</button>
+            <button type="button" class="pill-tab" data-analysis-tab="audit">审计与用量 (F11/F22)</button>
+          </div>
+
+          <!-- Sub-pane: F06 Review -->
+          <div class="subpane-content" id="subAnalysisReview">
+            <div class="studio-toolbar">
+              <div class="filter-row">
+                <label class="field field-inline">
+                  <span>审稿范围</span>
+                  <select id="selectReviewTarget"></select>
+                </label>
+                <button type="button" class="btn btn-primary btn-xs" id="btnRunReview">运行连贯性审稿 (review)</button>
+              </div>
+              <span class="muted-text" id="reviewSummary"></span>
+            </div>
+            <div id="reviewResultList" class="analysis-list">
+              <div class="empty-hint">点击「运行连贯性审稿」检查规则、人物状态、伏笔与文风冲突。审稿只读不写入正式稿。</div>
+            </div>
+          </div>
+
+          <!-- Sub-pane: F11/F15 Compare -->
+          <div class="subpane-content" id="subAnalysisCompare" hidden>
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>正式版本对比 (F11 compare)</h4>
+                <div class="filter-row">
+                  <label class="field field-inline">
+                    <span>基准版本 (from)</span>
+                    <select id="selectCompareFrom"></select>
+                  </label>
+                  <span class="muted-text" id="compareToLabel">→ 当前视角</span>
+                  <button type="button" class="btn btn-primary btn-xs" id="btnRunVersionCompare">对比正式版本</button>
+                </div>
+              </div>
+              <div id="versionCompareResult" class="changes-list">
+                <div class="empty-hint">选择历史版本与当前视角版本对比正式变更。</div>
+              </div>
+            </div>
+
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>多草稿分支试写对比 (F15 compare drafts)</h4>
+                <button type="button" class="btn btn-secondary btn-xs" id="btnRunDraftCompare">对比所选草稿</button>
+              </div>
+              <div id="compareDraftPicker" class="check-grid">
+                <div class="empty-hint">暂无可对比的草稿</div>
+              </div>
+              <div id="draftCompareResult" class="analysis-list"></div>
+            </div>
+          </div>
+
+          <!-- Sub-pane: F20 Beats -->
+          <div class="subpane-content" id="subAnalysisBeats" hidden>
+            <div class="studio-toolbar">
+              <div class="filter-row">
+                <label class="field field-inline">
+                  <span>按卷筛选</span>
+                  <input type="number" id="inputBeatsVolume" min="1" step="1" placeholder="全书" class="input-compact">
+                </label>
+                <button type="button" class="btn btn-primary btn-xs" id="btnRunBeats">刷新节奏看板 (beats)</button>
+              </div>
+              <span class="muted-text" id="beatsSummary"></span>
+            </div>
+            <div id="beatsWarnings" class="render-warnings" hidden></div>
+            <div id="beatsVolumeCards" class="kpi-grid"></div>
+            <div id="beatsDetailList" class="analysis-list">
+              <div class="empty-hint">点击「刷新节奏看板」查看各卷铺垫章、目标章、实际章与延期提示。</div>
+            </div>
+          </div>
+
+          <!-- Sub-pane: F24 Impact -->
+          <div class="subpane-content" id="subAnalysisImpact" hidden>
+            <div class="studio-toolbar">
+              <div class="filter-row">
+                <input type="text" id="inputImpactIds" class="filter-input" placeholder="输入记录 ID（逗号分隔）或下方勾选">
+                <button type="button" class="btn btn-primary btn-xs" id="btnRunImpact">计算依赖影响 (impact)</button>
+              </div>
+              <span class="muted-text" id="impactSummary"></span>
+            </div>
+            <div id="impactRecordPicker" class="check-grid"></div>
+            <div id="impactResultList" class="analysis-list">
+              <div class="empty-hint">勾选或输入要改动的设定/角色/章节 ID，预览受影响的章纲、正文与记忆。</div>
+            </div>
+          </div>
+
+          <!-- Sub-pane: F23 Style Sandbox -->
+          <div class="subpane-content" id="subAnalysisStyle" hidden>
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>文风规则沙盒测试 (F23 style_test)</h4>
+                <button type="button" class="btn btn-primary btn-xs" id="btnRunStyleTest">运行文风检测</button>
+              </div>
+              <div class="field-row">
+                <label class="field field-sm">
+                  <span>目标章节 (可选)</span>
+                  <select id="selectStyleTarget"></select>
+                </label>
+                <label class="field field-sm">
+                  <span>场景标签 (scene)</span>
+                  <input type="text" id="inputStyleScene" placeholder="可选，如 对峙">
+                </label>
+              </div>
+              <div class="sandbox-grid">
+                <label class="field">
+                  <span>待测文本 (text) <em class="req">*</em></span>
+                  <textarea id="inputStyleText" rows="5" placeholder="粘贴一段候选正文，测试当前生效的全局/作品/章节文风规则…"></textarea>
+                </label>
+                <label class="field">
+                  <span>修订后对比文本 (revision，可选)</span>
+                  <textarea id="inputStyleRevision" rows="5" placeholder="可选：输入修改后的版本，查看已消除、残留与新增命中…"></textarea>
+                </label>
+              </div>
+            </div>
+            <div id="styleTestResult" class="analysis-list"></div>
+          </div>
+
+          <!-- Sub-pane: F11 Audit & F22 Usage -->
+          <div class="subpane-content" id="subAnalysisAudit" hidden>
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>模型用量台账 (F22 usage)</h4>
+                <div class="filter-row">
+                  <input type="text" id="inputUsageRole" placeholder="按角色筛选" class="input-compact">
+                  <input type="text" id="inputUsageChapter" placeholder="按章节 ID" class="input-compact">
+                  <button type="button" class="btn btn-primary btn-xs" id="btnRunUsage">刷新用量</button>
+                </div>
+              </div>
+              <div id="usageTotals" class="kpi-grid"></div>
+              <div id="usageTableWrap" class="table-wrap">
+                <div class="empty-hint">点击「刷新用量」查询按书、章、角色与步骤记录的调用明细。</div>
+              </div>
+            </div>
+
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>全书审计日志 (F11 audit)</h4>
+                <button type="button" class="btn btn-secondary btn-xs" id="btnRunAudit">加载审计日志</button>
+              </div>
+              <div id="auditTableWrap" class="table-wrap">
+                <div class="empty-hint">点击「加载审计日志」查看所有写操作、审批与版本变更轨迹。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 6: Author Workflows Toolbox (F18 Wizard / F19 Legacy / F14 Research) -->
+        <div class="pane-body" id="paneToolbox" hidden>
+          <div class="subpane-tabs" role="tablist">
+            <button type="button" class="pill-tab active" data-toolbox-tab="wizard">开书向导 (F18)</button>
+            <button type="button" class="pill-tab" data-toolbox-tab="legacy">旧稿接续 (F19)</button>
+            <button type="button" class="pill-tab" data-toolbox-tab="research">参考书研究 (F14)</button>
+          </div>
+
+          <!-- Sub-pane: F18 Wizard -->
+          <div class="subpane-content" id="subToolboxWizard">
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>开书向导与自由协作 (F18 wizard)</h4>
+                <div class="filter-row">
+                  <select id="selectWizardMode" aria-label="协作模式">
+                    <option value="guided">分步引导 (guided)</option>
+                    <option value="free">自由协作 (free)</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnSaveWizard">保存向导草稿</button>
+                  <button type="button" class="btn btn-primary btn-xs" id="btnProposeFromWizard">按选定方案生成立项提案</button>
+                </div>
+              </div>
+
+              <label class="field">
+                <span>灵感与开书构想 (inspiration)</span>
+                <textarea id="inputWizardInspiration" rows="2" placeholder="输入核心灵感、题材方向或读者定位设想…"></textarea>
+              </label>
+
+              <div class="field">
+                <span>关联已授权参考书 (references)</span>
+                <div id="wizardRefPicker" class="check-grid">
+                  <div class="empty-hint">暂无已导入的参考书（可在「参考书研究」中导入）</div>
+                </div>
+              </div>
+
+              <div class="wizard-candidates-section">
+                <div class="analysis-card-head">
+                  <strong>候选开书方案（仅选定后才可转为立项提案，未选方案不入正式设定）</strong>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnAddWizardCandidate">+ 添加方案</button>
+                </div>
+                <div id="wizardCandidatesList" class="analysis-list"></div>
+              </div>
+
+              <div class="wizard-draft-section">
+                <strong>手改立项草稿（切换引导/自由模式时自动保留）</strong>
+                <div class="field-row">
+                  <label class="field field-sm"><span>题材</span><input type="text" id="inputWizGenre" placeholder="题材"></label>
+                  <label class="field field-sm"><span>读者</span><input type="text" id="inputWizAudience" placeholder="目标读者"></label>
+                  <label class="field field-sm"><span>篇幅</span><input type="text" id="inputWizLength" placeholder="预计篇幅"></label>
+                  <label class="field field-sm"><span>视角</span><input type="text" id="inputWizPov" placeholder="叙事视角"></label>
+                </div>
+                <label class="field">
+                  <span>禁写项 / 补充手记</span>
+                  <input type="text" id="inputWizBan" placeholder="禁写元素或作者要求">
+                </label>
+              </div>
+              <div class="muted-text" id="wizardStatusMeta"></div>
+            </div>
+          </div>
+
+          <!-- Sub-pane: F19 Legacy Import -->
+          <div class="subpane-content" id="subToolboxLegacy" hidden>
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>步骤 1：粘贴或上传本人旧稿并预览卷章边界</h4>
+                <div class="filter-row">
+                  <label class="btn btn-ghost btn-xs file-btn">
+                    读取本地 TXT/MD
+                    <input type="file" id="inputLegacyFile" accept=".txt,.md,text/plain,text/markdown" hidden>
+                  </label>
+                  <button type="button" class="btn btn-primary btn-xs" id="btnLegacyPreview">预览卷章切分 (legacy_preview)</button>
+                </div>
+              </div>
+              <textarea id="inputLegacyText" rows="5" placeholder="粘贴旧稿全文（支持「第一章」「第1卷」「# 标题」等标题自动识别）…"></textarea>
+            </div>
+
+            <div class="analysis-card" id="legacyChaptersCard" hidden>
+              <div class="analysis-card-head">
+                <h4>步骤 2：修正卷章边界并导入会话 (<span id="legacyChapterCount">0</span> 章)</h4>
+                <button type="button" class="btn btn-primary btn-xs" id="btnLegacyImport">确认切分并导入会话 (legacy_import)</button>
+              </div>
+              <div id="legacyChaptersList" class="analysis-list"></div>
+            </div>
+
+            <div class="analysis-card" id="legacyExtractCard" hidden>
+              <div class="analysis-card-head">
+                <h4>步骤 3：分批提取候选资料并生成待审提案</h4>
+                <button type="button" class="btn btn-approve btn-xs" id="btnLegacyCommit">生成旧稿接续待审提案 (legacy_commit)</button>
+              </div>
+              <div class="muted-text" id="legacySessionMeta"></div>
+              <div class="field-row">
+                <label class="field field-sm"><span>批次 ID (batch)</span><input type="text" id="inputLegacyBatch" value="batch-1"></label>
+                <label class="field field-sm"><span>候选 ID</span><input type="text" id="inputLegacyCandId" placeholder="如 char-1"></label>
+                <label class="field field-sm">
+                  <span>资料类型</span>
+                  <select id="selectLegacyCandType">
+                    <option value="character">character (人物)</option>
+                    <option value="rule">rule (规则)</option>
+                    <option value="event">event (事件)</option>
+                    <option value="thread">thread (伏笔)</option>
+                  </select>
+                </label>
+                <label class="field field-sm"><span>来源章</span><select id="selectLegacyCandSource"></select></label>
+                <label class="field field-xs"><span>段号 (1起)</span><input type="number" id="inputLegacyCandPara" min="1" step="1" value="1"></label>
+              </div>
+              <div class="field-row">
+                <label class="field field-grow"><span>候选说明 (text)</span><input type="text" id="inputLegacyCandText" placeholder="例如：林清携带青铜匣登场"></label>
+                <label class="field field-grow"><span>引文 (quote，留空默认取整段)</span><input type="text" id="inputLegacyCandQuote" placeholder="必须为该段原文子串"></label>
+                <button type="button" class="btn btn-secondary btn-xs" id="btnLegacyExtract" style="align-self:flex-end;">提取此批次 (legacy_extract)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-pane: F14 Reference Research -->
+          <div class="subpane-content" id="subToolboxResearch" hidden>
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>导入只读参考书 (F14 reference_import)</h4>
+                <label class="btn btn-ghost btn-xs file-btn">
+                  读取本地文本
+                  <input type="file" id="inputRefFile" accept=".txt,.md,text/plain,text/markdown" hidden>
+                </label>
+              </div>
+              <form id="referenceImportForm" autocomplete="off">
+                <div class="field-row">
+                  <label class="field field-grow"><span>参考书名 <em class="req">*</em></span><input type="text" id="inputRefTitle" required placeholder="例如：参考样本甲"></label>
+                  <label class="field field-sm"><span>分类</span><input type="text" id="inputRefGenre" value="参考"></label>
+                  <label class="field field-grow"><span>关注人物名（逗号分隔）</span><input type="text" id="inputRefChars" placeholder="如 沈砚, 陆明"></label>
+                </div>
+                <label class="field">
+                  <span>参考书原文（保持只读，独立于正式作品设定） <em class="req">*</em></span>
+                  <textarea id="inputRefText" rows="4" required placeholder="粘贴参考资料段落…"></textarea>
+                </label>
+                <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+                  <button type="submit" class="btn btn-secondary btn-xs" id="btnImportReference">导入只读参考书</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="analysis-card">
+              <div class="analysis-card-head">
+                <h4>跨书对比研究 (F14 research，仅分析勾选的参考书)</h4>
+                <button type="button" class="btn btn-primary btn-xs" id="btnRunResearch">运行对比研究</button>
+              </div>
+              <div id="researchRefPicker" class="check-grid">
+                <div class="empty-hint">暂无已导入的参考书</div>
+              </div>
+              <div class="filter-row" style="margin-top:8px;">
+                <label class="checkbox-inline"><input type="checkbox" class="chkResearchDim" value="character" checked><span>人物 (character)</span></label>
+                <label class="checkbox-inline"><input type="checkbox" class="chkResearchDim" value="pacing" checked><span>节奏 (pacing)</span></label>
+                <label class="checkbox-inline"><input type="checkbox" class="chkResearchDim" value="structure" checked><span>结构 (structure)</span></label>
+                <input type="text" id="inputResearchChars" class="filter-input" placeholder="指定人物名筛选（逗号分隔，可选）">
+              </div>
+              <div id="researchResultList" class="analysis-list" style="margin-top:10px;">
+                <div class="empty-hint">勾选参考书后运行对比研究；结果附带原书与段落出处，与正式设定严格分离。</div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
       <!-- Right Rail: Proposal Diff & Explicit Approval -->
       <aside class="rail-right">
         <div class="section-header right-header">
-          <h2>提案差异与审批</h2>
+          <h2 data-i18n="proposalTitle">提案差异与审批</h2>
           <div class="draft-lookup-wrap">
             <button type="button" class="btn btn-ghost btn-xs" id="btnToggleDraftList" title="查询或切换本书提案">
               提案查询 <span class="count-pill" id="draftListCount">0</span>
@@ -285,10 +833,20 @@
         <div class="draft-history-panel" id="draftHistoryPanel" hidden>
           <div class="draft-lookup-bar">
             <input type="text" id="inputDraftLookup" placeholder="输入 Draft ID 查询后端状态">
-            <button type="button" class="btn btn-secondary btn-xs" id="btnLookupDraft">查询</button>
+            <button type="button" class="btn btn-secondary btn-xs" id="btnLookupDraft" data-i18n="lookup">查询</button>
           </div>
           <div class="draft-history-list" id="draftHistoryList">
             <div class="empty-hint">暂无提案记录，可输入 Draft ID 查询</div>
+          </div>
+          <div class="task-recovery-section">
+            <div class="task-recovery-title">
+              <strong>创作任务恢复</strong>
+              <span class="count-pill" id="taskListCount">0</span>
+            </div>
+            <div class="draft-history-list" id="taskHistoryList">
+              <div class="empty-hint">暂无创作任务</div>
+            </div>
+            <div class="task-recovery-detail" id="taskRecoveryDetail" hidden></div>
           </div>
         </div>
 
@@ -328,6 +886,9 @@
               <button type="button" class="btn btn-secondary btn-xs" id="btnStaleRecoverFromProp">
                 刷新最新正式稿并重新制稿
               </button>
+              <button type="button" class="btn btn-primary btn-xs" id="btnRebaseDraft">
+                按最新正式版重制此稿（rebase）
+              </button>
             </div>
 
             <!-- Review Warnings -->
@@ -355,14 +916,17 @@
             <!-- Explicit Approval Action Bar -->
             <div class="decision-bar" id="decisionBar">
               <div class="decision-buttons">
-                <button type="button" class="btn btn-approve" id="btnApproveDraft">
+                <button type="button" class="btn btn-approve" id="btnApproveDraft" data-i18n="approve">
                   批准写入正式稿
                 </button>
-                <button type="button" class="btn btn-reject" id="btnRejectDraft">
+                <button type="button" class="btn btn-reject" id="btnRejectDraft" data-i18n="reject">
                   拒绝提案
                 </button>
               </div>
-              <button type="button" class="btn btn-secondary btn-block" id="btnLoadDraftToEditor">
+              <button type="button" class="btn btn-secondary btn-block" id="btnRewriteDraft" data-i18n="rewrite">
+                仅采纳所选变更并生成关联新稿
+              </button>
+              <button type="button" class="btn btn-secondary btn-block" id="btnLoadDraftToEditor" data-i18n="loadDraft">
                 载入此稿到编辑器重新制稿
               </button>
               <p class="decision-note" id="decisionNote">
@@ -413,6 +977,37 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" id="btnCancelCreateBook">取消</button>
           <button type="submit" class="btn btn-primary" id="btnConfirmCreateBook">创建作品</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Import Package Modal (F13) -->
+  <div class="modal-backdrop" id="importBookModal" hidden role="dialog" aria-modal="true" aria-labelledby="importBookTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h3 id="importBookTitle">导入正式作品数据包 (F13)</h3>
+        <button type="button" class="btn-icon" id="btnCloseImportBook" aria-label="关闭">×</button>
+      </div>
+      <form id="importBookForm" autocomplete="off">
+        <div class="modal-body">
+          <div class="filter-row">
+            <label class="btn btn-secondary btn-xs file-btn">
+              选择 JSON 数据包文件
+              <input type="file" id="inputImportPackageFile" accept=".json,application/json" hidden>
+            </label>
+            <span class="muted-text" id="importFileName">支持 Novel-Engine 导出的 {"package", "checksum"} 文件</span>
+          </div>
+          <label class="field">
+            <span>数据包 JSON 内容 <em class="req">*</em></span>
+            <textarea id="inputImportPackageJson" rows="7" class="mono-textarea" required placeholder='{"package":{"schema":1,"title":"...","genre":"...","records":{...}},"checksum":"..."}'></textarea>
+            <small class="field-help">导入将创建新作品并生成待审提案（若有记录），须经作者明确批准后生效。</small>
+          </label>
+          <div class="modal-error" id="importBookError" hidden></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btnCancelImportBook">取消</button>
+          <button type="submit" class="btn btn-primary" id="btnConfirmImportBook">验证并导入 (import)</button>
         </div>
       </form>
     </div>

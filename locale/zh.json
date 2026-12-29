@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Novel Engine",
+    "description": "纯 Node.js 进程内 DSH 小说创作工作台（F01–F42）：21 个 / 斜杠命令、热门题材雷达（番茄/起点/晋江公开榜单 + AI 市场信号 + 趋势跟踪 + 开书建议）、插画工坊（OpenAI Images / Gemini 大香蕉 / NovelAI / 自定义图像模型）、故事画布、剧情变量、模板与样本库、AI 写作辅助与完整侧栏工作台。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

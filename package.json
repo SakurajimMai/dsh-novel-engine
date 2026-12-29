@@ -1,29 +1,46 @@
 {
   "name": "dsh-novel-engine",
-  "version": "0.1.0",
-  "description": "DSH native Cordis plugin and local bridge for Novel-Engine",
+  "version": "2.4.2",
+  "description": "Pure Node.js DSH novel workbench with 21 slash commands, market radar, illustration studio (OpenAI Images, Gemini Nano Banana, NovelAI and custom providers), story canvas, plot variables, AI writing assist, templates and samples",
   "type": "module",
   "main": "./dsh/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SakurajimMai/Novel-Engine.git"
+  },
+  "homepage": "https://github.com/SakurajimMai/Novel-Engine#readme",
+  "bugs": {
+    "url": "https://github.com/SakurajimMai/Novel-Engine/issues"
+  },
   "exports": {
     ".": "./dsh/index.js",
-    "./bridge": "./dsh/bridge.js",
+    "./client": "./dsh/client.js",
+    "./http": "./dsh/http.js",
     "./tools": "./dsh/tools.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
-    "dsh/*.js",
+    "dsh/index.js",
+    "dsh/client.js",
+    "dsh/http.js",
+    "dsh/tools.js",
+    "dsh/commands.js",
+    "dsh/core/*.js",
+    "skills/*/SKILL.md",
     "cordis.patch.yml",
-    "dsh_bridge.py",
-    "backend.py",
-    "application.py",
-    "domain.py",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
     "DSH_PLUGIN.md",
-    "DSH_BRIDGE.md",
     "README.md"
   ],
   "scripts": {
-    "test": "node --test test/dsh-plugin.test.mjs"
+    "test": "node --test test/core-store.test.mjs test/http.test.mjs test/client.test.mjs test/dsh-plugin.test.mjs test/agents-spec.test.mjs test/discussion.test.mjs test/canvas.test.mjs test/variables.test.mjs test/assist-replace.test.mjs test/libraries.test.mjs test/commands.test.mjs test/images.test.mjs test/market.test.mjs",
+    "test:py": "python3 -B -m unittest -v",
+    "test:all": "npm test && npm run test:py"
   },
   "keywords": [
     "dsh",
@@ -34,17 +51,29 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-session"
+      ]
     }
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.3 <0.4.0",
-    "node": ">=22.0.0"
+    "dsh": "^0.3.0-rc.2",
+    "node": "^24.22.3 || >=26.13.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.1",
-    "@deepseek-ai/dsh-error": ">=0.3.0-rc.3 <0.4.0",
-    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.3 <0.4.0",
-    "@deepseek-ai/schemastery": "~3.20.1"
+    "@deepseek-ai/cordis": "~4.2.0",
+    "@deepseek-ai/dsh-error": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "~3.20.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -59,5 +88,11 @@
     "@deepseek-ai/schemastery": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "3.20.0"
   }
 }

@@ -10,19 +10,14 @@ build/
 
 # Node / npm & package tarballs
 node_modules/
+.npm-cache/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.tgz
 
-# Tests & test artifacts
-test/
-tests/
-test_*.py
-*_test.py
-*.test.js
-*.test.mjs
+# Test artifacts
 .pytest_cache/
 .coverage
 coverage/

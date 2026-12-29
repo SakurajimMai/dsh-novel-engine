@@ -1,0 +1,17 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M18 11C15.4 9.2 11.9 8.5 8 9.3C7.3 9.45 6.8 10.1 6.8 10.8V24.9C6.8 25.75 7.55 26.4 8.4 26.2C11.9 25.4 15.2 26.05 18 27.7V11Z" fill="url(#novel-engine-cover)" />
+  <path d="M18 11C20.6 9.2 24.1 8.5 28 9.3C28.7 9.45 29.2 10.1 29.2 10.8V24.9C29.2 25.75 28.45 26.4 27.6 26.2C24.1 25.4 20.8 26.05 18 27.7V11Z" fill="url(#novel-engine-page)" />
+  <path d="M18 11.4V27.3" stroke="#69BBFF" stroke-opacity=".8" stroke-width="1.4" stroke-linecap="round" />
+  <path d="M9.9 13.8C11.8 13.4 13.6 13.6 15.2 14.3M9.9 17.6C11.8 17.2 13.6 17.4 15.2 18.1M9.9 21.4C11.4 21.1 12.8 21.2 14.1 21.7" stroke="#ffffff" stroke-opacity=".78" stroke-width="1.3" stroke-linecap="round" />
+  <path d="M21 14.3C22.6 13.6 24.4 13.4 26.3 13.8M21 18.1C22.6 17.4 24.4 17.2 26.3 17.6M21 21.8C22.3 21.3 23.7 21.2 25.1 21.4" stroke="#ffffff" stroke-opacity=".78" stroke-width="1.3" stroke-linecap="round" />
+  <defs>
+    <linearGradient id="novel-engine-cover" x1="6.8" y1="9.2" x2="18" y2="27.8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE" />
+      <stop offset="1" stop-color="#3F63D8" />
+    </linearGradient>
+    <linearGradient id="novel-engine-page" x1="18" y1="9.2" x2="29.2" y2="27.8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AD5F8" />
+      <stop offset="1" stop-color="#4A65E8" />
+    </linearGradient>
+  </defs>
+</svg>

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Novel Engine",
+    "description": "Pure Node.js in-process DSH novel workbench (F01–F42): 21 slash commands, market radar (Fanqie/Qidian/Jinjiang public rankings, AI market signals, trend tracking, writing briefs), illustration studio (OpenAI Images, Gemini Nano Banana, NovelAI and custom providers), story canvas, plot variables, templates and samples, AI writing assist and full sidebar workbench.",
+    "detail": "docs/DETAIL.md"
+  }
+}
