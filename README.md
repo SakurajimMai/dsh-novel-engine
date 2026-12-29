@@ -3,8 +3,8 @@
 面向 DeepSeek Harness（DSH）的原生小说创作工作台插件。纯 Node.js 进程内运行，无 Python 桥接、无外部独立服务；提供 16 个侧栏创作视图、21 个 `/` 斜杠命令、9 个原生 Agent 工具、内置与受管 Skill，以及多智能体圆桌讨论。
 
 - 仓库：<https://github.com/SakurajimMai/dsh-novel-engine>
-- 当前版本：**2.4.3**
-- 支持的 DSH 版本：**`0.3.0-rc.2` 及以上 `0.3.x`**，以及 **`0.4.0-rc.1` 及以上 `0.4.x` 预发布版**（`engines.dsh`: `^0.3.0-rc.2 || ^0.4.0-rc.1`）
+- 当前版本：**2.4.4**
+- 支持的 DSH 版本：**DSH >= `0.3.0-rc.2`**（`engines.dsh`: `>=0.3.0-rc.2`）
 - Node.js：`^24.22.3 || >=26.13.1`
 
 ## 安装
@@ -18,7 +18,7 @@ dsh plugin --profile web add github:SakurajimMai/dsh-novel-engine
 也可安装指定分支或标签，例如：
 
 ```bash
-dsh plugin --profile web add github:SakurajimMai/dsh-novel-engine#v2.4.3
+dsh plugin --profile web add github:SakurajimMai/dsh-novel-engine#v2.4.4
 ```
 
 安装完成后，在 DSH 的 Web 界面**重启一次 `dsh web`**（或重启 DSH 服务）并刷新浏览器页面，使 Host 与客户端插件完整加载。

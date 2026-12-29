@@ -785,7 +785,7 @@ test('new native DSH tools (novel_drafts, novel_workflow, novel_studio) and agen
   }
 })
 
-test('manifest engines.dsh compatibility range accepts DSH 0.3 and 0.4-rc runtimes and rejects incompatible ones', async () => {
+test('manifest engines.dsh compatibility range accepts DSH >= 0.3.0-rc.2 and rejects older versions', async () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'))
   const dshDir = process.env.DSH_INSTALL_DIR
     || '/root/.local/share/dsh-upgrade-030/lib/node_modules/@deepseek-ai/dsh'
@@ -798,10 +798,10 @@ test('manifest engines.dsh compatibility range accepts DSH 0.3 and 0.4-rc runtim
   assert.ok(resolvedAppBoot, 'dsh-app-boot must be resolvable from the installed DSH')
   const { evaluatePluginCompatibility } = await import(pathToFileURL(path.join(resolvedAppBoot, 'lib/index.js')).href)
 
-  for (const version of ['0.3.0-rc.2', '0.3.0', '0.4.0-rc.1', '0.4.0']) {
+  for (const version of ['0.3.0-rc.2', '0.3.0', '0.4.0-rc.1', '0.4.0', '0.5.0-rc.1', '0.5.0']) {
     assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, `DSH ${version} must be accepted`)
   }
-  for (const version of ['0.2.1-rc.2', '0.5.0']) {
+  for (const version of ['0.2.1-rc.2', '0.3.0-rc.1']) {
     const issue = evaluatePluginCompatibility(manifest, {}, version)
     assert.ok(issue, `DSH ${version} must be rejected`)
     assert.equal(issue.requirements['engines.dsh'], manifest.engines.dsh)
