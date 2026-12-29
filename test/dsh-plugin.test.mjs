@@ -785,7 +785,31 @@ test('new native DSH tools (novel_drafts, novel_workflow, novel_studio) and agen
   }
 })
 
-test('isolated DSH 0.3.0-rc.2 host registers plugin, executes all 9 native tools, skills, and system-prompt with 0 Python calls', (t) => {
+test('manifest engines.dsh compatibility range accepts DSH 0.3 and 0.4-rc runtimes and rejects incompatible ones', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'))
+  const dshDir = process.env.DSH_INSTALL_DIR
+    || '/root/.local/share/dsh-upgrade-030/lib/node_modules/@deepseek-ai/dsh'
+  const appBootDir = path.join(path.dirname(dshDir), 'dsh-app-boot')
+  const candidates = [
+    appBootDir,
+    path.join(dshDir, 'node_modules/@deepseek-ai/dsh-app-boot'),
+  ]
+  const resolvedAppBoot = candidates.find((dir) => fs.existsSync(path.join(dir, 'lib/index.js')))
+  assert.ok(resolvedAppBoot, 'dsh-app-boot must be resolvable from the installed DSH')
+  const { evaluatePluginCompatibility } = await import(pathToFileURL(path.join(resolvedAppBoot, 'lib/index.js')).href)
+
+  for (const version of ['0.3.0-rc.2', '0.3.0', '0.4.0-rc.1', '0.4.0']) {
+    assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, `DSH ${version} must be accepted`)
+  }
+  for (const version of ['0.2.1-rc.2', '0.5.0']) {
+    const issue = evaluatePluginCompatibility(manifest, {}, version)
+    assert.ok(issue, `DSH ${version} must be rejected`)
+    assert.equal(issue.requirements['engines.dsh'], manifest.engines.dsh)
+  }
+  assert.match(manifest.repository.url, /SakurajimMai\/dsh-novel-engine/)
+})
+
+test('isolated DSH host registers plugin, executes all 9 native tools, skills, and system-prompt with 0 Python calls', (t) => {
   const candidates = []
   if (process.env.DSH_INSTALL_DIR) candidates.push(process.env.DSH_INSTALL_DIR)
   if (process.env.DSH_RUNTIME_DIR) {

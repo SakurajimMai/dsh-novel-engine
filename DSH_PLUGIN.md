@@ -1,8 +1,8 @@
-# Novel-Engine DSH 原生插件 (v2.4.2)
+# Novel-Engine DSH 原生插件 (v2.4.3)
 
 `dsh-novel-engine` 是 Novel-Engine 的 DeepSeek Harness（DSH）原生纯 Node.js Cordis 插件组合包（`dsh.bundle`）。
 
-v2.4.2 采用**完全纯 Node.js 进程内架构**，完整落地 `AGENTS.md` F01–F42 创作、审稿、治理与扩展能力，并提供 21 个 DSH `/` 斜杠命令（`/novel-discuss` 剧情讨论、`/novel-outline` 小说大纲等）：
+v2.4.3 采用**完全纯 Node.js 进程内架构**，完整落地 `AGENTS.md` F01–F42 创作、审稿、治理与扩展能力，并提供 21 个 DSH `/` 斜杠命令（`/novel-discuss` 剧情讨论、`/novel-outline` 小说大纲等）：
 - **零 Python 桥接、零外部依赖、零独立 Web 审批服务（不再需要 `:8765`）**。
 - 浏览器侧栏工作台（`POST /api/novel-engine`，以人类作者身份执行含作者确认门禁的治理操作）与 **9 个原生 Agent 工具**（以只读/候选受限代理身份执行，越权自动返回 `CONFIRMATION_REQUIRED`）共用同一个进程内纯 Node.js 存储与领域服务。
 - 既支持作者高效直写与自动版本历史快照，也支持候选稿多分支试写（正文 + 记忆四列红绿 Diff、部分采纳 `selectedIds`、重写溯源、基线变基）、手写区间保护、删除前影响范围预览（`previewDigest`）、全书快照预览回滚与独立书库备份恢复。
@@ -95,7 +95,7 @@ v2.4.2 采用**完全纯 Node.js 进程内架构**，完整落地 `AGENTS.md` F0
 mkdir -p dist && npm pack --pack-destination dist
 ```
 
-生成 `dist/dsh-novel-engine-2.4.2.tgz`，仅包含纯 Node.js 运行时与前端工作台资源：
+生成 `dist/dsh-novel-engine-2.4.3.tgz`，仅包含纯 Node.js 运行时与前端工作台资源：
 - `dsh/index.js`、`dsh/client.js`、`dsh/http.js`、`dsh/tools.js`
 - `dsh/core/{domain,store,service,workflow,studio,plugins,skills,discussion,canvas,variables,assist,guide,libraries,images}.js`
 - `skills/*/SKILL.md`（5 套）
@@ -103,11 +103,11 @@ mkdir -p dist && npm pack --pack-destination dist
 
 ## 安装到 DSH Profile
 
-需要 Node `^24.22.3 || >=26.13.1` 与兼容的 `@deepseek-ai/dsh`（`engines.dsh: "^0.3.0-rc.2"`）：
+需要 Node `^24.22.3 || >=26.13.1` 与兼容的 `@deepseek-ai/dsh`（`engines.dsh: "^0.3.0-rc.2 || ^0.4.0-rc.1"`（支持 DSH 0.3.0-rc.2+ 与 0.4.0-rc.1+））：
 
 ```sh
 # 从打包好的 tarball 安装
-dsh plugin --profile web add ./dist/dsh-novel-engine-2.4.2.tgz
+dsh plugin --profile web add ./dist/dsh-novel-engine-2.4.3.tgz
 
 # 查看配置与插件 Schema
 dsh --profile web --dump-config
@@ -142,7 +142,7 @@ npm install
 npm test
 ```
 
-测试套件涵盖纯 Node.js 领域/存储/并发锁测试（`test/core-store.test.mjs`）、HTTP 路由与安全边界测试（`test/http.test.mjs`）、DSH 侧栏工作台前端契约与渲染测试（`test/client.test.mjs`）、隔离 DSH `0.3.0-rc.2` 宿主零 Python 启动验收（`test/dsh-plugin.test.mjs`）、完整的 `AGENTS.md` F01–F42 专项验收测试（`test/agents-spec.test.mjs`），以及 AI 构思与大纲讨论/方案应用/过期基线校验测试（`test/discussion.test.mjs`，含多智能体圆桌与逻辑关系图谱）以及故事画布/导入/上下文/书包往返测试（`test/canvas.test.mjs`）、剧情变量状态追踪测试（`test/variables.test.mjs`）、编辑器 AI 辅助/章节写作向导/整书替换测试（`test/assist-replace.test.mjs`）提示词模板/题材模板/跨书样本库测试（`test/libraries.test.mjs`）斜杠命令测试（`test/commands.test.mjs`）插画/图像模型测试（`test/images.test.mjs`）热门题材雷达测试（`test/market.test.mjs`）以及 Unicode 替换、保护区间漂移、变量章首/章末与雷达范围回归测试，当前共 65 项测试。
+测试套件涵盖纯 Node.js 领域/存储/并发锁测试（`test/core-store.test.mjs`）、HTTP 路由与安全边界测试（`test/http.test.mjs`）、DSH 侧栏工作台前端契约与渲染测试（`test/client.test.mjs`）、隔离 DSH `0.3.0-rc.2` / `0.4.0-rc.1` 宿主零 Python 启动验收与 `engines.dsh` 版本兼容测试（`test/dsh-plugin.test.mjs`）、完整的 `AGENTS.md` F01–F42 专项验收测试（`test/agents-spec.test.mjs`），以及 AI 构思与大纲讨论/方案应用/过期基线校验测试（`test/discussion.test.mjs`，含多智能体圆桌与逻辑关系图谱）以及故事画布/导入/上下文/书包往返测试（`test/canvas.test.mjs`）、剧情变量状态追踪测试（`test/variables.test.mjs`）、编辑器 AI 辅助/章节写作向导/整书替换测试（`test/assist-replace.test.mjs`）提示词模板/题材模板/跨书样本库测试（`test/libraries.test.mjs`）斜杠命令测试（`test/commands.test.mjs`）插画/图像模型测试（`test/images.test.mjs`）热门题材雷达测试（`test/market.test.mjs`）以及 Unicode 替换、保护区间漂移、变量章首/章末与雷达范围回归测试，当前共 66 项测试。
 
 ## 插画工坊（F41）
 
@@ -167,7 +167,7 @@ npm test
 - 未实现逐 token 流式预览；未对接供应商计费；可执行插件非 OS 级强沙箱；语义审稿与 AI 生成内容需作者复核。
 
 
-## 稳定性修复（2.4.2）
+## 稳定性修复（2.4.3）
 
 - 整书替换改用 Unicode 码点匹配，修复 emoji/组合字符/大小写转换导致的错位；保护区命中不再计入替换数；替换后保护区间随文本长度变化同步平移；写入失败时补偿恢复章节、索引与作品状态。
 - 章节保存、草稿批准等编辑会同步平移手写保护区间；章节重排递增受影响章节修订号。
@@ -178,7 +178,7 @@ npm test
 - 修复讨论模块重复函数定义；讨论线程绑定所属作品，跨作品传入 `bookId` 会被拒绝。
 
 
-## 稳定性与界面修复（2.4.2）
+## 稳定性与界面修复（2.4.3）
 
 - 切书前保存当前章节；保存失败、保存冲突时停止切书/切章；保存中继续输入会保留新稿并推进基线，避免自动保存覆盖后写内容。
 - AI 辅助、写作向导、审稿和替换前复核服务端章节版本；切章时清理旧章节异步结果。
@@ -186,3 +186,9 @@ npm test
 - 插画默认提供商回退到已有凭据的配置；修复画廊刷新重复下载、删除缓存不同步与凭据表单切换问题。
 - 修复自定义提供商新建、选择、向导响应与雷达报告旧选择提示。
 - 界面沿用 DSH 主题 Token，改善卡片层次、正文编辑器可读性、按钮反馈、窄屏排版、键盘焦点与减少动态效果偏好。
+
+## 2.4.3：DSH 0.4.0-rc.1 兼容修复
+
+- `engines.dsh` 调整为 `^0.3.0-rc.2 || ^0.4.0-rc.1`，在 DSH 的 `includePrerelease: true` 语义下覆盖 `0.3.x` 与 `0.4.x`（含预发布），不包含 `0.2.x` 与 `0.5.0+`。
+- 更新 `peerDependencies` 对 `@deepseek-ai/cordis`（`~4.2.0 || ~4.3.0`）、`@deepseek-ai/dsh-error`、`@deepseek-ai/dsh-tools`、`@deepseek-ai/schemastery`（`~3.20.0 || ~3.21.0`）的兼容范围。
+- 修正 `repository`、`homepage`、`bugs` 指向公开仓库 `SakurajimMai/dsh-novel-engine`，并更新 README 安装说明。

@@ -1,16 +1,16 @@
 {
   "name": "dsh-novel-engine",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "description": "Pure Node.js DSH novel workbench with 21 slash commands, market radar, illustration studio (OpenAI Images, Gemini Nano Banana, NovelAI and custom providers), story canvas, plot variables, AI writing assist, templates and samples",
   "type": "module",
   "main": "./dsh/index.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/SakurajimMai/Novel-Engine.git"
+    "url": "git+https://github.com/SakurajimMai/dsh-novel-engine.git"
   },
-  "homepage": "https://github.com/SakurajimMai/Novel-Engine#readme",
+  "homepage": "https://github.com/SakurajimMai/dsh-novel-engine#readme",
   "bugs": {
-    "url": "https://github.com/SakurajimMai/Novel-Engine/issues"
+    "url": "https://github.com/SakurajimMai/dsh-novel-engine/issues"
   },
   "exports": {
     ".": "./dsh/index.js",
@@ -66,14 +66,14 @@
     }
   },
   "engines": {
-    "dsh": "^0.3.0-rc.2",
+    "dsh": "^0.3.0-rc.2 || ^0.4.0-rc.1",
     "node": "^24.22.3 || >=26.13.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.2.0",
-    "@deepseek-ai/dsh-error": "^0.3.0-rc.2",
-    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",
-    "@deepseek-ai/schemastery": "~3.20.0"
+    "@deepseek-ai/cordis": "~4.2.0 || ~4.3.0",
+    "@deepseek-ai/dsh-error": "^0.3.0-rc.2 || ^0.4.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2 || ^0.4.0-rc.1",
+    "@deepseek-ai/schemastery": "~3.20.0 || ~3.21.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
